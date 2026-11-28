@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DevHub — Roblox Development Workspace",
+  title: "DevHub — Workspace de desenvolvimento Roblox",
   description:
-    "An open-source development workspace for Roblox scripters and UI creators.",
+    "Um workspace open source para scripters e criadores de interfaces Roblox.",
 };
 
 export default function RootLayout({
@@ -13,7 +13,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <body>{children}</body>
     </html>
   );
