@@ -1,7 +1,7 @@
 "use client";
 
 import Editor, { type BeforeMount } from "@monaco-editor/react";
-import StudioExplorer, { type StudioNode } from "./studio-explorer";
+import StudioExplorer, { CodeExplorerPanel, type StudioNode } from "./studio-explorer";
 import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
@@ -75,7 +75,7 @@ function Overview({ go }: { go: (p: Page) => void }) {
   </div>;
 }
 
-function CodePage({ studioConnected, messages, sendCommand }: { studioConnected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; sendCommand: (payload: unknown) => Promise<void> }) {
+function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetProperty, onRefreshTree }: { studioConnected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; sendCommand: (payload: unknown) => Promise<void>; studioNodes: StudioNode[]; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>; onRefreshTree: () => Promise<void> }) {
   const [codeByFile, setCodeByFile] = usePersistentState<Record<string, string>>("devhub:code-files", {});
   const [file, setFile] = usePersistentState("devhub:active-file", "ServerScript");
   const [saved, setSaved] = usePersistentState("devhub:code-saved", true);
@@ -85,6 +85,7 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
   const [pendingWriteId, setPendingWriteId] = useState<string | null>(null);
   const [studioMessage, setStudioMessage] = useState("");
+  const [activeStudioObjectId, setActiveStudioObjectId] = useState<string | null>(null);
   useEffect(() => {
     if (!pendingReadId) return;
     const result = messages.find((entry) => (entry.payload as { requestId?: string })?.requestId === pendingReadId);
@@ -114,17 +115,19 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
     setPendingWriteId(null);
   }, [messages, pendingWriteId, setBaseHash]);
 
-  const readFromStudio = async () => {
+  const readFromStudio = async (objectId?: string) => {
     const requestId = crypto.randomUUID();
     setPendingReadId(requestId);
+    if (objectId) { setActiveStudioObjectId(objectId); const node = studioNodes.find((entry) => entry.id === objectId); if (node) setFile(node.name); }
+    else setActiveStudioObjectId(null);
     setStudioMessage("Lendo script do Roblox Studio...");
-    await sendCommand({ type: "script:read", requestId, path: ["ServerScriptService", "ServerScript"] });
+    await sendCommand(objectId ? { type: "script:read", requestId, objectId } : { type: "script:read", requestId, path: ["ServerScriptService", "ServerScript"] });
   };
   const writeToStudio = async () => {
     if (!baseHash) { setStudioMessage("Leia o script do Studio antes de enviar alterações."); return; }
     const requestId = crypto.randomUUID();
     setPendingWriteId(requestId);
-    await sendCommand({ type: "script:write", requestId, path: ["ServerScriptService", "ServerScript"], source: code, baseHash });
+    await sendCommand(activeStudioObjectId ? { type: "script:write", requestId, objectId: activeStudioObjectId, source: code, baseHash } : { type: "script:write", requestId, path: ["ServerScriptService", "ServerScript"], source: code, baseHash });
     setStudioMessage("Solicitação enviada. Confirme a escrita no Roblox Studio.");
   };
   const beforeMount: BeforeMount = (monaco) => {
@@ -146,7 +149,7 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
   const copyCode = async () => { try { await navigator.clipboard.writeText(code); setPanel("Output"); } catch { setPanel("Problems"); } };
   return <div className="page-content">
     <Heading title="Code Editor" subtitle="Um espaço prático para escrever scripts Luau." action={<><Pill tone="purple">● Luau</Pill>{studioConnected && <><button className="btn secondary small" onClick={readFromStudio}>Ler do Studio</button><button className="btn secondary small" onClick={writeToStudio} disabled={!baseHash}>Enviar ao Studio</button></>}<button className="btn secondary small" onClick={copyCode}><Copy size={14} /> Copiar código</button></>} />
-    <div className="editor-layout"><aside className="file-explorer"><div className="panel-head">ARQUIVOS <button className="icon-btn" aria-label="Novo arquivo"><FilePlus2 size={15} /></button></div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Prévia do ambiente</div></aside>
+    <div className="editor-layout"><aside className="file-explorer"><CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} /><div className="panel-head">ARQUIVOS LOCAIS</div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Arquivos locais</div></aside>
     <section className="code-window"><div className="editor-tabs"><div className="editor-tab"><FileCode2 size={14} /> {file}.luau {!saved && <i />}</div><div className="editor-actions"><span>Luau</span><button className="icon-btn" onClick={() => setSaved(true)} title="Save"><Save size={15} /></button><button className="icon-btn"><MoreHorizontal size={16} /></button></div></div><div className="monaco-area"><Editor height="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCodeByFile((current) => ({ ...current, [file]: v || "" })); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: false }, padding: { top: 18 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "on", suggestOnTriggerCharacters: true, quickSuggestions: true, bracketPairColorization: { enabled: true }, smoothScrolling: true }} /></div><div className="bottom-panel"><div className="bottom-tabs">{["Output","Problems","Terminal"].map((v) => <button key={v} className={panel === v ? "active" : ""} onClick={() => setPanel(v)}>{v}</button>)}</div><div className="bottom-message">{studioMessage || (panel === "Output" ? <>Ambiente Luau pronto.<br /><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "O terminal estará disponível em uma próxima atualização.")}</div></div><div className="editor-status"><span><GitBranch size={12} /> main</span><span>Ln 1, Col 1</span><span>UTF-8</span><span>Espaços: 4</span><span className="status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div></section></div>
   </div>;
 }
@@ -389,6 +392,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
