@@ -131,3 +131,18 @@
 .explorer-tree .tree-row{display:flex;align-items:center;gap:7px;width:100%;text-align:left}
 .explorer-tree .tree-row small{margin-left:auto;color:#778292;font-size:9px}
 .explorer-details .btn.danger{margin-top:12px;border-color:#75474b;color:#e6a8aa}
+
+
+.code-studio-explorer{min-height:0;max-height:58%;overflow:auto;border-bottom:1px solid #2b333d;padding-bottom:8px}
+.code-studio-explorer .panel-head{position:sticky;top:0;z-index:2;background:#171b21}
+.code-tree-root{padding:8px 10px;color:#aab4c1;font-size:10px;font-weight:600}
+.code-tree-list{overflow:auto}
+.code-tree-list .tree-row{display:flex;align-items:center;gap:5px;width:100%;padding-top:5px;padding-bottom:5px;text-align:left;font-size:11px}
+.code-tree-list .tree-row.selected{background:#252d38;color:#f3f5f7}
+.code-tree-empty{display:block;padding:9px;color:#8d98a7;font-size:10px}
+.code-tree-properties{margin:8px;padding:9px;border:1px solid #303945;border-radius:6px;background:#141920}
+.code-tree-properties>b,.code-tree-properties>small{display:block;margin-bottom:5px}
+.code-tree-properties>small{color:#8995a4;font-size:9px}
+.code-tree-properties label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 0;border-top:1px solid #272f39;font-size:10px}
+.code-tree-properties input:not([type=checkbox]){width:58%;min-width:0;padding:5px;background:#1d232c;border:1px solid #36404d;border-radius:4px;color:#e8edf3;font:10px ui-monospace,monospace}
+.code-tree-properties input[type=checkbox]{accent-color:#9aa8ba}
