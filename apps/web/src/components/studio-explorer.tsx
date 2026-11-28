@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Box, ChevronDown, ChevronRight, FileCode2, Folder, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
 
 export type StudioNode = {
@@ -31,7 +31,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
   const [expanded, setExpanded] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const byId = useMemo(() => new Map(nodes.map((node) => [node.id, node])), [nodes]);
+  const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node])), [nodes]);
   const children = useMemo(() => {
     const map = new Map<string | null, StudioNode[]>();
     for (const node of nodes) map.set(node.parentId, [...(map.get(node.parentId) || []), node]);
@@ -39,7 +39,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
   }, [nodes]);
   const selected = selectedId ? byId.get(selectedId) : undefined;
   const filtered = query.trim().toLowerCase();
-  const renderNode = (node: StudioNode, depth: number): React.ReactNode => {
+  const renderNode = (node: StudioNode, depth: number): ReactNode => {
     const descendants = children.get(node.id) || [];
     if (filtered && !node.name.toLowerCase().includes(filtered) && !node.className.toLowerCase().includes(filtered)) {
       const nested = descendants.map((child) => renderNode(child, depth + 1)).filter(Boolean);
