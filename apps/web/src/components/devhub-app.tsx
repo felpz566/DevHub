@@ -249,8 +249,8 @@ function ComponentsPage() {
   </div></div>;
 }
 
-function ExplorerPage({ nodes, connected, onRefresh, onSetProperty }: { nodes: StudioNode[]; connected: boolean; onRefresh: () => Promise<void>; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void> }) {
-  return <StudioExplorer nodes={nodes} connected={connected} onRefresh={() => void onRefresh()} onSetProperty={onSetProperty} />;
+function ExplorerPage({ nodes, connected, onRefresh, onSetProperty, onCreate, onDelete }: { nodes: StudioNode[]; connected: boolean; onRefresh: () => Promise<void>; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>; onCreate: (parentId: string, className: string) => Promise<void>; onDelete: (objectId: string) => Promise<void> }) {
+  return <StudioExplorer nodes={nodes} connected={connected} onRefresh={() => void onRefresh()} onSetProperty={onSetProperty} onCreate={onCreate} onDelete={onDelete} />;
 }
 
 function ConnectPage({ session, onSessionChange, connected, messages, onRequestTree, onDisconnect }: { session: { sessionId: string; token: string } | null; onSessionChange: (value: { sessionId: string; token: string } | null) => void; connected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; onRequestTree: () => Promise<void>; onDisconnect: () => Promise<void> }) {
@@ -371,6 +371,12 @@ export default function DevHubApp() {
   const setStudioProperty = async (objectId: string, property: string, value: unknown) => {
     await sendStudioCommand({ type: "property:set", requestId: crypto.randomUUID(), objectId, property, value });
   };
+  const createStudioInstance = async (parentId: string, className: string) => {
+    await sendStudioCommand({ type: "instance:create", requestId: crypto.randomUUID(), parentId, className, name: className });
+  };
+  const deleteStudioInstance = async (objectId: string) => {
+    if (window.confirm("Excluir este objeto da Place? Esta ação não pode ser desfeita.")) await sendStudioCommand({ type: "instance:delete", requestId: crypto.randomUUID(), objectId });
+  };
   const disconnectStudio = async () => {
     if (!studioSession) return;
     try {
@@ -383,6 +389,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
