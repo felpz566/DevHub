@@ -1,17 +1,23 @@
 -- DevHub Studio Plugin
--- HTTP requests must be enabled in Roblox Studio settings.
+-- Enable HTTP Requests in Studio settings before connecting.
 local HttpService = game:GetService("HttpService")
 local toolbar = plugin:CreateToolbar("DevHub")
 local openButton = toolbar:CreateButton("DevHub", "Connect Roblox Studio to DevHub", "rbxassetid://4458901886")
 openButton.ClickableWhenViewportHidden = true
 
 local ENDPOINT = "https://robloxdev-hub-sigma.vercel.app/connect/api"
-local VERSION = "0.2.0"
+local VERSION = "0.3.0"
 local sessionId, token
 local running = false
 local pendingWrite
+local objectIds = setmetatable({}, { __mode = "k" })
+local objectsById = {}
+local nextObjectId = 0
+local propertyConnections = setmetatable({}, { __mode = "k" })
+local watched = setmetatable({}, { __mode = "k" })
+local initialSnapshotSent = false
 
-local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 380, 260, 320, 200)
+local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 380, 270, 320, 210)
 local widget = plugin:CreateDockWidgetPluginGui("DevHubConnectWidget", widgetInfo)
 widget.Title = "DevHub"
 widget.Enabled = false
@@ -20,7 +26,6 @@ local root = Instance.new("Frame")
 root.Size = UDim2.fromScale(1, 1)
 root.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
 root.Parent = widget
-
 local padding = Instance.new("UIPadding")
 padding.PaddingTop = UDim.new(0, 16)
 padding.PaddingBottom = UDim.new(0, 16)
@@ -62,9 +67,9 @@ codeLabel.Parent = root
 local details = Instance.new("TextLabel")
 details.BackgroundTransparency = 1
 details.Position = UDim2.fromOffset(0, 138)
-details.Size = UDim2.new(1, 0, 0, 38)
+details.Size = UDim2.new(1, 0, 0, 42)
 details.Font = Enum.Font.Gotham
-details.Text = "Abra Conectar no DevHub e informe o código acima."
+details.Text = "Digite o código no DevHub pelo celular ou computador."
 details.TextColor3 = Color3.fromRGB(160, 168, 180)
 details.TextSize = 12
 details.TextWrapped = true
@@ -115,13 +120,7 @@ local function request(action, fields)
 end
 
 local function postMessage(target, payload)
-    request("send", {
-        sessionId = sessionId,
-        token = token,
-        actor = "plugin",
-        target = target,
-        payload = payload,
-    })
+    request("send", { sessionId = sessionId, token = token, actor = "plugin", target = target, payload = payload })
 end
 
 local function hashSource(source)
@@ -133,77 +132,239 @@ local function hashSource(source)
     return string.format("%08x", b * 65536 + a)
 end
 
+local function objectId(instance)
+    local existing = objectIds[instance]
+    if existing then return existing end
+    nextObjectId += 1
+    local id = "i" .. tostring(nextObjectId)
+    objectIds[instance] = id
+    objectsById[id] = instance
+    return id
+end
+
+local function vector(value)
+    return { x = value.X, y = value.Y, z = value.Z }
+end
+
+local function color(value)
+    return { r = value.R, g = value.G, b = value.B }
+end
+
+local function propertyValue(instance, property)
+    local ok, value = pcall(function() return instance[property] end)
+    if not ok then return nil end
+    if typeof(value) == "Vector3" then return vector(value) end
+    if typeof(value) == "Color3" then return color(value) end
+    if typeof(value) == "EnumItem" then return tostring(value) end
+    if typeof(value) == "CFrame" then return { position = vector(value.Position), orientation = vector(value:ToOrientation()) } end
+    if typeof(value) == "number" or typeof(value) == "string" or typeof(value) == "boolean" then return value end
+    return nil
+end
+
+local function snapshotNode(instance)
+    local props = { Name = instance.Name, Archivable = instance.Archivable }
+    if instance:IsA("BasePart") then
+        props.Position = vector(instance.Position)
+        props.Size = vector(instance.Size)
+        props.Orientation = vector(instance.Orientation)
+        props.Color = color(instance.Color)
+        props.Material = tostring(instance.Material)
+        props.Transparency = instance.Transparency
+        props.Reflectance = instance.Reflectance
+        props.Anchored = instance.Anchored
+        props.CanCollide = instance.CanCollide
+    elseif instance:IsA("Script") or instance:IsA("LocalScript") or instance:IsA("ModuleScript") then
+        props.Disabled = instance.Disabled
+    elseif instance:IsA("Folder") or instance:IsA("Model") then
+        props.Archivable = instance.Archivable
+    end
+    return {
+        id = objectId(instance),
+        parentId = instance.Parent and instance.Parent ~= game and objectId(instance.Parent) or nil,
+        name = instance.Name,
+        className = instance.ClassName,
+        hasChildren = #instance:GetChildren() > 0,
+        properties = props,
+    }
+end
+
+local function sendTree()
+    local all = game:GetDescendants()
+    local chunk = {}
+    local chunkIndex = 0
+    for _, instance in ipairs(all) do
+        table.insert(chunk, snapshotNode(instance))
+        if #chunk >= 45 then
+            chunkIndex += 1
+            postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex, nodes = chunk, done = false })
+            chunk = {}
+        end
+    end
+    if #chunk > 0 or chunkIndex == 0 then
+        chunkIndex += 1
+        postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex, nodes = chunk, done = true })
+    else
+        postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex + 1, nodes = {}, done = true })
+    end
+    initialSnapshotSent = true
+    details.Text = "Explorer sincronizado · " .. tostring(#all) .. " objetos."
+end
+
+local function sendProperty(instance, property)
+    if not sessionId or not objectIds[instance] then return end
+    local value = propertyValue(instance, property)
+    if value == nil then return end
+    postMessage("web", { type = "property:changed", objectId = objectId(instance), property = property, value = value })
+end
+
+local watchedProperties = { "Name", "Position", "Size", "Orientation", "Color", "Material", "Transparency", "Reflectance", "Anchored", "CanCollide", "Visible", "Text", "BackgroundColor3", "TextColor3", "Disabled" }
+
+local function watchInstance(instance)
+    if watched[instance] then return end
+    watched[instance] = true
+    objectId(instance)
+    local connections = {}
+    propertyConnections[instance] = connections
+    for _, property in ipairs(watchedProperties) do
+        local ok, signal = pcall(function() return instance:GetPropertyChangedSignal(property) end)
+        if ok then
+            table.insert(connections, signal:Connect(function()
+                sendProperty(instance, property)
+            end))
+        end
+    end
+end
+
+local function sendAdded(instance)
+    watchInstance(instance)
+    postMessage("web", { type = "instance:added", node = snapshotNode(instance) })
+end
+
+local function sendRemoved(instance)
+    local id = objectIds[instance]
+    if not id then return end
+    postMessage("web", { type = "instance:removed", objectId = id })
+    objectsById[id] = nil
+    objectIds[instance] = nil
+    watched[instance] = nil
+    propertyConnections[instance] = nil
+end
+
+game.DescendantAdded:Connect(function(instance)
+    if initialSnapshotSent then
+        task.defer(function()
+            if instance.Parent then sendAdded(instance) end
+        end)
+    else
+        watchInstance(instance)
+    end
+end)
+
+game.DescendantRemoving:Connect(function(instance)
+    if initialSnapshotSent then sendRemoved(instance) end
+end)
+
 local function resolvePath(path)
     local current = game
-    for _, name in ipairs(path) do
+    for _, name in ipairs(path or {}) do
         current = current:FindFirstChild(name)
         if not current then return nil end
     end
     return current
 end
 
-local function sendTree(requestId)
-    local nodes = {}
-    for _, child in ipairs(game:GetChildren()) do
-        table.insert(nodes, {
-            name = child.Name,
-            className = child.ClassName,
-            path = { child.Name },
-            hasChildren = #child:GetChildren() > 0,
-        })
-    end
-    postMessage("web", {
-        type = "tree:chunk",
-        requestId = requestId,
-        nodes = nodes,
-        done = true,
-    })
+local function respondError(requestId, message)
+    postMessage("web", { type = "command:result", requestId = requestId, ok = false, error = message })
 end
 
 local function handleCommand(payload)
     if type(payload) ~= "table" or type(payload.type) ~= "string" then return end
     if payload.type == "tree:get" then
-        sendTree(payload.requestId)
+        sendTree()
+        return
+    end
+
+    if payload.type == "property:set" then
+        local target = objectsById[tostring(payload.objectId)]
+        if not target or not target.Parent then respondError(payload.requestId, "Objeto não encontrado; atualize o Explorer.") return end
+        local property = tostring(payload.property or "")
+        local value = payload.value
+        local ok, err = pcall(function()
+            if property == "Name" then
+                target.Name = tostring(value)
+            elseif property == "Anchored" or property == "CanCollide" then
+                target[property] = value == true
+            elseif property == "Transparency" or property == "Reflectance" then
+                target[property] = math.clamp(tonumber(value) or 0, 0, 1)
+            elseif property == "Position" or property == "Size" then
+                assert(type(value) == "table", "Valor vetorial inválido")
+                target[property] = Vector3.new(tonumber(value.x) or 0, tonumber(value.y) or 0, tonumber(value.z) or 0)
+            elseif property == "Color" then
+                assert(type(value) == "table", "Cor inválida")
+                target.Color = Color3.new(math.clamp(tonumber(value.r) or 0, 0, 1), math.clamp(tonumber(value.g) or 0, 0, 1), math.clamp(tonumber(value.b) or 0, 0, 1))
+            elseif property == "Material" then
+                local materialName = tostring(value):match("([^%.]+)$")
+                local material = Enum.Material[materialName]
+                assert(material, "Material inválido")
+                target.Material = material
+            else
+                error("Propriedade não permitida para edição.")
+            end
+        end)
+        if not ok then respondError(payload.requestId, tostring(err)) else
+            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
+            sendProperty(target, property)
+        end
+        return
+    end
+
+    if payload.type == "instance:create" then
+        local parent = objectsById[tostring(payload.parentId)]
+        if not parent then respondError(payload.requestId, "Parent não encontrado.") return end
+        local allowed = { Part = true, Folder = true, Model = true, SpawnLocation = true }
+        local className = tostring(payload.className or "Part")
+        if not allowed[className] then respondError(payload.requestId, "Classe não permitida para criação.") return end
+        local instance = Instance.new(className)
+        instance.Name = tostring(payload.name or className)
+        instance.Parent = parent
+        sendAdded(instance)
+        postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
+        return
+    end
+
+    if payload.type == "instance:delete" then
+        local target = objectsById[tostring(payload.objectId)]
+        if not target or target == game then respondError(payload.requestId, "Objeto não encontrado.") return end
+        target:Destroy()
+        postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
         return
     end
 
     if payload.type == "script:read" then
-        local target = resolvePath(payload.path or {})
+        local target = payload.objectId and objectsById[tostring(payload.objectId)] or resolvePath(payload.path)
         if not target or not (target:IsA("Script") or target:IsA("LocalScript") or target:IsA("ModuleScript")) then
-            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = false, error = "Script não encontrado." })
+            respondError(payload.requestId, "Script não encontrado.")
             return
         end
         local ok, source = pcall(function() return target.Source end)
-        if not ok then
-            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = false, error = "Sem permissão para ler este script." })
-            return
-        end
-        postMessage("web", {
-            type = "script:read:result",
-            requestId = payload.requestId,
-            path = payload.path,
-            source = source,
-            hash = hashSource(source),
-        })
+        if not ok then respondError(payload.requestId, "Sem permissão para ler este script.") return end
+        postMessage("web", { type = "script:read:result", requestId = payload.requestId, source = source, hash = hashSource(source), objectId = objectId(target) })
         return
     end
 
     if payload.type == "script:write" then
-        local target = resolvePath(payload.path or {})
+        local target = payload.objectId and objectsById[tostring(payload.objectId)] or resolvePath(payload.path)
         if not target or not (target:IsA("Script") or target:IsA("LocalScript") or target:IsA("ModuleScript")) then
-            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = false, error = "Script não encontrado." })
+            respondError(payload.requestId, "Script não encontrado.")
             return
         end
         local ok, currentSource = pcall(function() return target.Source end)
-        if not ok then
-            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = false, error = "Sem permissão para acessar o código." })
-            return
-        end
+        if not ok then respondError(payload.requestId, "Sem permissão para acessar o código.") return end
         if hashSource(currentSource) ~= payload.baseHash then
-            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = false, error = "O script mudou no Studio. Leia novamente antes de sobrescrever." })
+            respondError(payload.requestId, "O script mudou no Studio. Leia novamente antes de sobrescrever.")
             return
         end
-        pendingWrite = { target = target, source = payload.source, requestId = payload.requestId, path = payload.path }
+        pendingWrite = { target = target, source = payload.source, requestId = payload.requestId }
         details.Text = "O DevHub quer substituir o código de " .. target:GetFullName() .. ". Confirme no Studio."
         approve.Visible = true
         reject.Visible = true
@@ -218,23 +379,16 @@ approve.MouseButton1Click:Connect(function()
     pendingWrite = nil
     local ok, err = pcall(function() pending.target.Source = pending.source end)
     if ok then
-        postMessage("web", {
-            type = "script:write:result",
-            requestId = pending.requestId,
-            path = pending.path,
-            hash = hashSource(pending.source),
-        })
+        postMessage("web", { type = "script:write:result", requestId = pending.requestId, hash = hashSource(pending.source) })
         details.Text = "Código atualizado no Roblox Studio."
     else
-        postMessage("web", { type = "command:result", requestId = pending.requestId, ok = false, error = tostring(err) })
+        respondError(pending.requestId, tostring(err))
         details.Text = "Não foi possível atualizar o script."
     end
 end)
 
 reject.MouseButton1Click:Connect(function()
-    if pendingWrite then
-        postMessage("web", { type = "command:result", requestId = pendingWrite.requestId, ok = false, error = "Escrita recusada pelo usuário no Studio." })
-    end
+    if pendingWrite then respondError(pendingWrite.requestId, "Escrita recusada pelo usuário no Studio.") end
     pendingWrite = nil
     approve.Visible = false
     reject.Visible = false
@@ -242,32 +396,28 @@ reject.MouseButton1Click:Connect(function()
 end)
 
 local function connect()
-    local data = request("connect", {
-        pluginVersion = VERSION,
-        placeId = tostring(game.PlaceId),
-    })
+    local data = request("connect", { pluginVersion = VERSION, placeId = tostring(game.PlaceId) })
     sessionId = data.sessionId
     token = data.token
     codeLabel.Text = data.pairingCode
-    setStatus("Aguardando pareamento pelo navegador")
-    details.Text = "Digite o código de seis dígitos na página Conectar do DevHub."
+    setStatus("Aguardando pareamento")
+    details.Text = "Digite o código de 6 dígitos no DevHub pelo celular ou computador."
     running = true
-
     task.spawn(function()
         while running and sessionId and token do
             local ok, err = pcall(function()
-                request("heartbeat", { sessionId = sessionId, token = token, actor = "plugin" })
+                local heartbeat = request("heartbeat", { sessionId = sessionId, token = token, actor = "plugin" })
+                if heartbeat.paired and not initialSnapshotSent then sendTree() end
                 local result = request("poll", { sessionId = sessionId, token = token, actor = "plugin", target = "plugin" })
-                for _, message in ipairs(result.messages or {}) do
-                    handleCommand(message.payload)
-                end
+                for _, message in ipairs(result.messages or {}) do handleCommand(message.payload) end
             end)
             if not ok then
-                setStatus("Reconectando: " .. tostring(err))
+                setStatus("Reconectando")
+                details.Text = tostring(err)
             else
-                setStatus("Plugin ativo · PlaceId " .. tostring(game.PlaceId))
+                setStatus(initialSnapshotSent and "Conectado · sincronizando" or "Aguardando pareamento")
             end
-            task.wait(3)
+            task.wait(2)
         end
     end)
 end
@@ -276,9 +426,6 @@ openButton.Click:Connect(function()
     widget.Enabled = not widget.Enabled
     if widget.Enabled and not sessionId then
         local ok, err = pcall(connect)
-        if not ok then
-            setStatus("Falha ao conectar")
-            details.Text = tostring(err)
-        end
+        if not ok then setStatus("Falha ao conectar") details.Text = tostring(err) end
     end
 end)
