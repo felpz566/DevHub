@@ -16,6 +16,7 @@ local nextObjectId = 0
 local propertyConnections = setmetatable({}, { __mode = "k" })
 local watched = setmetatable({}, { __mode = "k" })
 local initialSnapshotSent = false
+local watchInstance
 
 local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 380, 270, 320, 210)
 local widget = plugin:CreateDockWidgetPluginGui("DevHubConnectWidget", widgetInfo)
@@ -189,10 +190,12 @@ local function snapshotNode(instance)
 end
 
 local function sendTree()
-    local all = game:GetDescendants()
+    local all = game:GetChildren()
+    for _, descendant in ipairs(game:GetDescendants()) do table.insert(all, descendant) end
     local chunk = {}
     local chunkIndex = 0
     for _, instance in ipairs(all) do
+        if watchInstance then watchInstance(instance) end
         table.insert(chunk, snapshotNode(instance))
         if #chunk >= 45 then
             chunkIndex += 1
@@ -219,7 +222,7 @@ end
 
 local watchedProperties = { "Name", "Position", "Size", "Orientation", "Color", "Material", "Transparency", "Reflectance", "Anchored", "CanCollide", "Visible", "Text", "BackgroundColor3", "TextColor3", "Disabled" }
 
-local function watchInstance(instance)
+watchInstance = function(instance)
     if watched[instance] then return end
     watched[instance] = true
     objectId(instance)
