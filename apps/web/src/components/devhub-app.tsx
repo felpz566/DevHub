@@ -32,7 +32,7 @@ const descriptions: Record<Page, string> = {
 };
 const starterCode = '-- Welcome to DevHub\n-- Your Luau workspace starts here.\n\nlocal Players = game:GetService("Players")\nlocal ReplicatedStorage = game:GetService("ReplicatedStorage")\n\nlocal function greetPlayer(player: Player)\n    print("Welcome to the game, " .. player.Name .. "!")\nend\n\nPlayers.PlayerAdded:Connect(greetPlayer)';
 
-function cx() { return Array.from(arguments).filter(Boolean).join(" "); }
+function cx(...classes: (string | false | null | undefined)[]) { return classes.filter(Boolean).join(" "); }
 function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) { return <span className={"pill pill-" + tone}>{children}</span>; }
 function Heading({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) { return <div className="page-heading"><div><div className="kicker">DEVHUB WORKSPACE</div><h1>{title}</h1><p>{subtitle}</p></div>{action && <div className="heading-action">{action}</div>}</div>; }
 function Stat({ icon: Icon, label, value, note }: { icon: typeof Code2; label: string; value: string; note: string }) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={17} /></span></div><strong>{value}</strong><small>{note}</small></div>; }
@@ -59,7 +59,7 @@ function CodePage() {
   const [saved, setSaved] = useState(true);
   const [panel, setPanel] = useState("Output");
   const beforeMount: BeforeMount = (monaco) => {
-    if (!monaco.languages.getLanguages().some((l) => l.id === "luau")) {
+    if (!monaco.languages.getLanguages().some((language: { id: string }) => language.id === "luau")) {
       monaco.languages.register({ id: "luau", extensions: [".lua", ".luau"], aliases: ["Luau"] });
       monaco.languages.setMonarchTokensProvider("luau", {
         keywords: ["and","break","do","else","elseif","end","false","for","function","if","in","local","nil","not","or","repeat","return","then","true","until","while","continue","type","export"],
