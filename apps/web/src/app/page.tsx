@@ -1,1 +1,5 @@
-import DevHubApp from "@/components/devhub-app";\n\nexport default function Home() {\n  return <DevHubApp />;\n}\n
+import DevHubApp from "@/components/devhub-app";
+
+export default function Home() {
+  return <DevHubApp />;
+}
