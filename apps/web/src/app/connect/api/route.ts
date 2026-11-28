@@ -11,6 +11,7 @@ const MAX_PAYLOAD_BYTES = 64 * 1024;
 type Session = {
   session_id: string;
   token_hash: string;
+  web_token_hash: string | null;
   created_at: string;
   last_seen_at: string;
   expires_at: string;
@@ -67,12 +68,13 @@ async function getSession(sessionId: string): Promise<Session | null> {
   return session;
 }
 
-async function authorize(body: Record<string, unknown>) {
+async function authorize(body: Record<string, unknown>, actor: "plugin" | "web" = "web") {
   const sessionId = typeof body.sessionId === "string" ? body.sessionId : "";
   const token = typeof body.token === "string" ? body.token : "";
   if (!sessionId || !token) return { error: "sessionId e token são obrigatórios." } as const;
   const session = await getSession(sessionId);
-  if (!session || session.token_hash !== hashToken(token)) {
+  const expectedHash = actor === "plugin" ? session?.token_hash : session?.web_token_hash;
+  if (!session || !expectedHash || expectedHash !== hashToken(token)) {
     return { error: "Sessão inválida ou expirada." } as const;
   }
   return { session } as const;
@@ -132,7 +134,6 @@ export async function POST(request: NextRequest) {
         body: JSON.stringify({
           session_id: sessionId,
           token_hash: hashToken(token),
-          token_value: token,
           created_at: now.toISOString(),
           last_seen_at: now.toISOString(),
           expires_at: expiresAt,
@@ -160,9 +161,23 @@ export async function POST(request: NextRequest) {
         return json({ error: "Informe o código de pareamento de 6 dígitos." }, 400);
       }
 
-      const rows = await db<Array<{ session_id: string; token_value: string; plugin_version: string; place_id: string | null }>>(
+      const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+      const clientIp = forwarded || request.headers.get("x-real-ip") || "unknown";
+      const rateRows = await db<boolean[]>(
+        "rpc/devhub_check_pair_rate_limit",
+        { method: "POST", body: JSON.stringify({ p_ip_hash: hashToken(clientIp) }) },
+      );
+      if (rateRows[0] !== true) {
+        return NextResponse.json({ error: "Muitas tentativas. Aguarde cinco minutos antes de tentar novamente." }, {
+          status: 429,
+          headers: { "Cache-Control": "no-store, max-age=0", "Retry-After": "300" },
+        });
+      }
+
+      const webToken = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+      const rows = await db<Array<{ session_id: string; plugin_version: string; place_id: string | null }>>(
         "rpc/devhub_claim_pairing",
-        { method: "POST", body: JSON.stringify({ p_code: pairingCode }) },
+        { method: "POST", body: JSON.stringify({ p_code: pairingCode, p_web_token_hash: hashToken(webToken) }) },
       );
       const claimed = rows[0];
       if (!claimed) return json({ error: "Código inválido ou expirado. Gere outro pelo plugin." }, 404);
@@ -170,18 +185,20 @@ export async function POST(request: NextRequest) {
       return json({
         ok: true,
         sessionId: claimed.session_id,
-        token: claimed.token_value,
+        token: webToken,
         pluginVersion: claimed.plugin_version,
         placeId: claimed.place_id,
       });
     }
 
     if (["heartbeat", "status", "send", "poll", "disconnect"].includes(String(body.action))) {
-      const auth = await authorize(body);
+      const actor = body.actor === "plugin" ? "plugin" : "web";
+      const auth = await authorize(body, actor);
       if ("error" in auth) return json({ error: auth.error }, 401);
       const session = auth.session;
 
       if (body.action === "heartbeat") {
+        if (actor !== "plugin") return json({ error: "Somente o plugin pode enviar heartbeat." }, 403);
         const now = new Date();
         await db("devhub_connect_sessions?session_id=eq." + encodeURIComponent(session.session_id), {
           method: "PATCH",
