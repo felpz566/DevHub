@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import "./globals.css";\nimport "./devhub.css";
+import "./globals.css";
+import "./devhub.css";
 
 export const metadata: Metadata = {
   title: "DevHub — Workspace de desenvolvimento Roblox",
