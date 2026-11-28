@@ -78,3 +78,6 @@ grant execute on function public.devhub_claim_pairing(text, text) to service_rol
 
 revoke all on function public.devhub_poll_messages(uuid, text, integer) from public, anon, authenticated;
 grant execute on function public.devhub_poll_messages(uuid, text, integer) to service_role;
+
+-- Remove the legacy RPC that returned the plugin token from the database.
+drop function if exists public.devhub_claim_pairing(text);
