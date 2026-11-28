@@ -103,7 +103,7 @@ function DesignerPage() {
     const item: UIElement = { id, type, name: type + id, x: 85, y: 80 + items.length * 9, width: type === "Frame" ? 210 : 160, height: type === "Frame" ? 130 : 38, text: type === "TextLabel" ? "New label" : type === "TextButton" ? "Button" : type === "Toggle" ? "Enable feature" : type === "Slider" ? "Volume" : "", color: type === "Frame" ? "#171923" : type === "TextButton" ? "#8b5cf6" : "#f4f4f5", visible: true };
     setItems((all) => [...all, item]); setSelectedId(id);
   };
-  const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+  const pointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>(".canvas-element") : null;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -123,7 +123,7 @@ function DesignerPage() {
       drag.current = null;
     }
   };
-  const pointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+  const pointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!pointers.current.has(event.pointerId)) return;
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
     if (pointers.current.size >= 2 && pinch.current) {
@@ -139,7 +139,7 @@ function DesignerPage() {
     const dy = (event.clientY - activeDrag.startY) / scale;
     setItems((all) => all.map((item) => item.id === activeDrag.id ? { ...item, x: Math.max(0, Math.round(activeDrag.x + dx)), y: Math.max(0, Math.round(activeDrag.y + dy)) } : item));
   };
-  const pointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+  const pointerEnd = (event: ReactPointerEvent<HTMLDivElement>) => {
     pointers.current.delete(event.pointerId);
     if (pointers.current.size < 2) pinch.current = null;
     if (drag.current?.pointerId === event.pointerId) drag.current = null;
