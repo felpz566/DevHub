@@ -5,11 +5,11 @@ import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
   FileCode2, FilePlus2, Folder, FolderOpen, Gauge, GitBranch, LayoutDashboard,
-  LayoutTemplate, Menu, Monitor, MoreHorizontal, MousePointer2, Palette,
+  Layers3, LayoutTemplate, Menu, Monitor, MoreHorizontal, MousePointer2, Palette,
   Plug, Plus, Radio, RefreshCw, Save, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Square, Terminal, Trash2, X, Zap
 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 type Page = "Overview" | "Code Editor" | "UI Designer" | "UI Animator" | "Components" | "Project Explorer" | "Connect" | "Settings";
 type ElementType = "Frame" | "TextLabel" | "TextButton" | "ImageLabel" | "Toggle" | "Slider";
@@ -33,7 +33,7 @@ const descriptions: Record<Page, string> = {
 const starterCode = '-- Welcome to DevHub\n-- Your Luau workspace starts here.\n\nlocal Players = game:GetService("Players")\nlocal ReplicatedStorage = game:GetService("ReplicatedStorage")\n\nlocal function greetPlayer(player: Player)\n    print("Welcome to the game, " .. player.Name .. "!")\nend\n\nPlayers.PlayerAdded:Connect(greetPlayer)';
 
 function cx() { return Array.from(arguments).filter(Boolean).join(" "); }
-function Pill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: string }) { return <span className={"pill pill-" + tone}>{children}</span>; }
+function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) { return <span className={"pill pill-" + tone}>{children}</span>; }
 function Heading({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) { return <div className="page-heading"><div><div className="kicker">DEVHUB WORKSPACE</div><h1>{title}</h1><p>{subtitle}</p></div>{action && <div className="heading-action">{action}</div>}</div>; }
 function Stat({ icon: Icon, label, value, note }: { icon: typeof Code2; label: string; value: string; note: string }) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={17} /></span></div><strong>{value}</strong><small>{note}</small></div>; }
 
@@ -112,7 +112,7 @@ function AnimatorPage() {
   const [playing, setPlaying] = useState(false);
   const [keys, setKeys] = useState([0, 0.4, 1.2]);
   const [selected, setSelected] = useState(1);
-  return <div className="page-content"><Heading title="UI Animator" subtitle="Create interface animations with keyframes and easing." action={<button className="btn primary small" onClick={() => setKeys((v) => [...v, Math.min(duration, (v[v.length - 1] || 0) + .2)].sort((a,b) => a-b)}><Plus size={14} /> Add keyframe</button>} />
+  return <div className="page-content"><Heading title="UI Animator" subtitle="Create interface animations with keyframes and easing." action={<button className="btn primary small" onClick={() => setKeys((v) => [...v, Math.min(duration, (v[v.length - 1] || 0) + .2)].sort((a,b) => a-b))}><Plus size={14} /> Add keyframe</button>} />
     <div className="animator-grid"><section className="preview-card"><div className="panel-head">PREVIEW <span>MAINFRAME</span></div><div className="animation-stage"><div className={cx("animated-card", playing && "playing")}><Zap size={17} /><strong>Welcome back</strong><span>Your next adventure awaits.</span><button>Continue</button></div></div><div className="preview-controls"><button className="btn primary small" onClick={() => setPlaying(!playing}>{playing ? "Pause preview" : <><Activity size={14} /> Play preview</>}</button><span>{duration.toFixed(1)}s duration</span></div></section><section className="animation-settings"><div className="panel-head">ANIMATION SETTINGS</div><label className="field">Target property<select defaultValue="Position"><option>Position</option><option>Size</option><option>Rotation</option><option>BackgroundTransparency</option><option>TextTransparency</option></select></label><label className="field">Easing style<select value={easing} onChange={(e) => setEasing(e.target.value)}>{["Linear","Sine","Quad","Cubic","Quart","Quint","Bounce","Elastic","Back"].map((v) => <option key={v}>{v}</option>)}</select></label><label className="field">Duration <b>{duration.toFixed(1)}s</b><input className="range" type="range" min=".2" max="5" step=".1" value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></label><div className="info-note"><Circle size={13} /> Preview-only until Studio sync is implemented.</div></section></div>
     <section className="timeline"><div className="timeline-head"><div className="panel-head">TIMELINE <span>WELCOME PANEL</span></div><button className="icon-btn" onClick={() => setKeys([0])}><RefreshCw size={14} /></button></div><div className="ruler"><span>0.0s</span><span>0.3s</span><span>0.6s</span><span>0.9s</span><span>{duration.toFixed(1)}s</span></div><div className="track"><div className="track-name"><Eye size={13} /> MainFrame <small>Position</small></div><div className="track-lane">{keys.map((time, i) => <button key={i} className={cx("key-dot", selected === i && "chosen")} style={{ left: (Math.min(98, time / duration * 100)) + "%" }} onClick={() => setSelected(i)} title={"Keyframe at " + time.toFixed(1) + "s"} />)}</div></div><div className="timeline-foot"><span>{keys.length} keyframes</span><span>Selected: {(keys[selected] || 0).toFixed(2)}s</span><button onClick={() => setKeys((v) => v.filter((_, i) => i !== selected))}><Trash2 size={13} /> Remove selected</button></div></section>
   </div>;
