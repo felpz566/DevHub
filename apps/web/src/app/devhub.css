@@ -100,3 +100,19 @@
   .hero h2 { font-size:32px; }
   .connection-card { padding:22px 16px; }
 }
+
+
+/* Ícones ficam apenas na navegação lateral; o conteúdo usa texto e hierarquia. */
+.main-area svg { display:none !important; }
+.main-area .btn,
+.main-area .tool-card,
+.main-area .designer-tools>button { gap:8px; }
+.main-area .btn { letter-spacing:0; }
+.main-area .tool-card { border-radius:8px; }
+.main-area .tool-card:hover { transform:none; }
+.main-area .page-heading h1,
+.main-area .global-heading h1 { letter-spacing:-.65px; }
+.main-area .hero { border-radius:8px; }
+.main-area .editor-layout,
+.main-area .designer-layout { border-radius:8px; }
+.main-area .search-box { border-radius:6px; }
