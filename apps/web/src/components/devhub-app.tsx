@@ -82,6 +82,7 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
   const [panel, setPanel] = useState("Output");
   const [baseHash, setBaseHash] = usePersistentState<string | null>("devhub:studio-script-base-hash", null);
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
+  const [pendingWriteId, setPendingWriteId] = useState<string | null>(null);
   const [studioMessage, setStudioMessage] = useState("");
   useEffect(() => {
     if (!pendingReadId) return;
@@ -98,6 +99,20 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
     }
     setPendingReadId(null);
   }, [messages, pendingReadId, file, setCodeByFile, setBaseHash, setSaved]);
+  useEffect(() => {
+    if (!pendingWriteId) return;
+    const result = messages.find((entry) => (entry.payload as { requestId?: string })?.requestId === pendingWriteId);
+    if (!result) return;
+    const payload = result.payload as { type?: string; hash?: string; error?: string };
+    if (payload.type === "script:write:result" && payload.hash) {
+      setBaseHash(payload.hash);
+      setStudioMessage("Alterações aplicadas no Roblox Studio.");
+    } else if (payload.type === "command:result" && payload.error) {
+      setStudioMessage(payload.error);
+    }
+    setPendingWriteId(null);
+  }, [messages, pendingWriteId, setBaseHash]);
+
   const readFromStudio = async () => {
     const requestId = crypto.randomUUID();
     setPendingReadId(requestId);
@@ -106,7 +121,9 @@ function CodePage({ studioConnected, messages, sendCommand }: { studioConnected:
   };
   const writeToStudio = async () => {
     if (!baseHash) { setStudioMessage("Leia o script do Studio antes de enviar alterações."); return; }
-    await sendCommand({ type: "script:write", requestId: crypto.randomUUID(), path: ["ServerScriptService", "ServerScript"], source: code, baseHash });
+    const requestId = crypto.randomUUID();
+    setPendingWriteId(requestId);
+    await sendCommand({ type: "script:write", requestId, path: ["ServerScriptService", "ServerScript"], source: code, baseHash });
     setStudioMessage("Solicitação enviada. Confirme a escrita no Roblox Studio.");
   };
   const beforeMount: BeforeMount = (monaco) => {
