@@ -190,8 +190,7 @@ local function snapshotNode(instance)
 end
 
 local function sendTree()
-    local all = game:GetChildren()
-    for _, descendant in ipairs(game:GetDescendants()) do table.insert(all, descendant) end
+    local all = game:GetDescendants()
     local chunk = {}
     local chunkIndex = 0
     for _, instance in ipairs(all) do
