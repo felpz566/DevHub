@@ -88,3 +88,53 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
     </div>
   </div>;
 }
+
+
+export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, onOpenScript }: {
+  nodes: StudioNode[];
+  connected: boolean;
+  onRefresh: () => void;
+  onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>;
+  onOpenScript: (objectId: string) => void;
+}) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node])), [nodes]);
+  const children = useMemo(() => {
+    const map = new Map<string | null, StudioNode[]>();
+    for (const node of nodes) map.set(node.parentId, [...(map.get(node.parentId) || []), node]);
+    return map;
+  }, [nodes]);
+  const selected = selectedId ? byId.get(selectedId) : undefined;
+  const render = (node: StudioNode, depth: number): ReactNode => {
+    const descendants = children.get(node.id) || [];
+    const open = expanded.includes(node.id);
+    return <div key={node.id}>
+      <button className={"tree-row" + (selectedId === node.id ? " selected" : "")} style={{ paddingLeft: 8 + depth * 13 }} onClick={() => setSelectedId(node.id)}>
+        <span onClick={(event) => { event.stopPropagation(); setExpanded((old) => open ? old.filter((id) => id !== node.id) : [...old, node.id]); }}>{descendants.length ? open ? <ChevronDown size={12}/> : <ChevronRight size={12}/> : null}</span>
+        {node.className.includes("Script") ? <FileCode2 size={13}/> : <Box size={13}/>}<span>{node.name}</span>
+      </button>
+      {open && descendants.map((child) => render(child, depth + 1))}
+    </div>;
+  };
+  const properties = selected ? Object.entries(selected.properties || {}).filter(([key]) => editable.includes(key)) : [];
+  return <div className="code-studio-explorer">
+    <div className="panel-head">EXPLORER <button className="icon-btn" onClick={onRefresh} disabled={!connected} title="Atualizar árvore"><RefreshCw size={13}/></button></div>
+    <div className="code-tree-root">Game · {nodes.length} objetos</div>
+    <div className="code-tree-list">{(children.get(null) || []).map((node) => render(node, 0))}</div>
+    {!nodes.length && <small className="code-tree-empty">{connected ? "Carregando Place..." : "Conecte o Studio para carregar o Explorer."}</small>}
+    {selected && <div className="code-tree-properties">
+      <div className="panel-head">PROPRIEDADES</div>
+      <b>{selected.name}</b><small>{selected.className}</small>
+      {properties.slice(0, 8).map(([key, value]) => <label key={key}><span>{key}</span>{typeof value === "boolean" ? <input type="checkbox" checked={value} onChange={(event) => void onSetProperty(selected.id, key, event.target.checked)}/> : <input defaultValue={displayValue(value)} onBlur={(event) => {
+        const raw = event.target.value;
+        let next: unknown = raw;
+        if (typeof value === "number") next = Number(raw);
+        else if (typeof value === "object" && value !== null) { try { next = JSON.parse(raw); } catch { return; } }
+        if (typeof next === "number" && !Number.isFinite(next)) return;
+        void onSetProperty(selected.id, key, next);
+      }}/>}</label>)}
+      {selected.className.includes("Script") && <button className="btn secondary small" onClick={() => onOpenScript(selected.id)}>Abrir script</button>}
+    </div>}
+  </div>;
+}
