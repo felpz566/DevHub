@@ -9,7 +9,7 @@ import {
   Plug, Plus, Radio, RefreshCw, Save, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Square, Terminal, Trash2, X, Zap
 } from "lucide-react";
-import { useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 type Page = "Overview" | "Code Editor" | "UI Designer" | "UI Animator" | "Components" | "Project Explorer" | "Connect" | "Settings";
 type ElementType = "Frame" | "TextLabel" | "TextButton" | "ImageLabel" | "Toggle" | "Slider";
@@ -31,6 +31,27 @@ const descriptions: Record<Page, string> = {
   Settings: "Personalize seu ambiente de trabalho."
 };
 const starterCode = '-- Welcome to DevHub\n-- Your Luau workspace starts here.\n\nlocal Players = game:GetService("Players")\nlocal ReplicatedStorage = game:GetService("ReplicatedStorage")\n\nlocal function greetPlayer(player: Player)\n    print("Welcome to the game, " .. player.Name .. "!")\nend\n\nPlayers.PlayerAdded:Connect(greetPlayer)';
+
+function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch<React.SetStateAction<T>>] {
+  const [value, setValue] = useState<T>(initialValue);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(key);
+      if (stored !== null) setValue(JSON.parse(stored) as T);
+    } catch (error) {
+      console.warn("Não foi possível recuperar o estado local do DevHub:", error);
+    } finally {
+      setHydrated(true);
+    }
+  }, [key]);
+  useEffect(() => {
+    if (!hydrated) return;
+    try { window.localStorage.setItem(key, JSON.stringify(value)); }
+    catch (error) { console.warn("Não foi possível salvar o projeto localmente:", error); }
+  }, [hydrated, key, value]);
+  return [value, setValue];
+}
 
 function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) { return <span className={"pill pill-" + tone}>{children}</span>; }
 const pageLabels: Record<Page, string> = { Overview: "Visão geral", "Code Editor": "Editor de código", "UI Designer": "Editor de interface", "UI Animator": "Animador de interface", Components: "Componentes", "Project Explorer": "Explorador do projeto", Connect: "Conectar", Settings: "Settings" };
@@ -54,9 +75,10 @@ function Overview({ go }: { go: (p: Page) => void }) {
 }
 
 function CodePage() {
-  const [code, setCode] = useState(starterCode);
-  const [file, setFile] = useState("ServerScript");
-  const [saved, setSaved] = useState(true);
+  const [codeByFile, setCodeByFile] = usePersistentState<Record<string, string>>("devhub:code-files", {});
+  const [file, setFile] = usePersistentState("devhub:active-file", "ServerScript");
+  const [saved, setSaved] = usePersistentState("devhub:code-saved", true);
+  const code = codeByFile[file] ?? starterCode;
   const [panel, setPanel] = useState("Output");
   const beforeMount: BeforeMount = (monaco) => {
     if (!monaco.languages.getLanguages().some((language: { id: string }) => language.id === "luau")) {
@@ -73,12 +95,12 @@ function CodePage() {
       });
     }
   };
-  const switchFile = (name: string, value: string) => { setFile(name); setCode(value); setSaved(true); };
+  const switchFile = (name: string, value: string) => { setCodeByFile((current) => current[name] === undefined ? { ...current, [name]: value } : current); setFile(name); setSaved(true); };
   const copyCode = async () => { try { await navigator.clipboard.writeText(code); setPanel("Output"); } catch { setPanel("Problems"); } };
   return <div className="page-content">
     <Heading title="Code Editor" subtitle="Um espaço prático para escrever scripts Luau." action={<><Pill tone="purple">● Luau</Pill><button className="btn secondary small" onClick={copyCode}><Copy size={14} /> Copiar código</button></>} />
     <div className="editor-layout"><aside className="file-explorer"><div className="panel-head">ARQUIVOS <button className="icon-btn" aria-label="Novo arquivo"><FilePlus2 size={15} /></button></div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Prévia do ambiente</div></aside>
-    <section className="code-window"><div className="editor-tabs"><div className="editor-tab"><FileCode2 size={14} /> {file}.luau {!saved && <i />}</div><div className="editor-actions"><span>Luau</span><button className="icon-btn" onClick={() => setSaved(true)} title="Save"><Save size={15} /></button><button className="icon-btn"><MoreHorizontal size={16} /></button></div></div><div className="monaco-area"><Editor height="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCode(v || ""); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: false }, padding: { top: 18 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "on", suggestOnTriggerCharacters: true, quickSuggestions: true, bracketPairColorization: { enabled: true }, smoothScrolling: true }} /></div><div className="bottom-panel"><div className="bottom-tabs">{["Output","Problems","Terminal"].map((v) => <button key={v} className={panel === v ? "active" : ""} onClick={() => setPanel(v)}>{v}</button>)}</div><div className="bottom-message">{panel === "Output" ? <>Ambiente Luau pronto.<br /><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "O terminal estará disponível em uma próxima atualização."}</div></div><div className="editor-status"><span><GitBranch size={12} /> main</span><span>Ln 1, Col 1</span><span>UTF-8</span><span>Espaços: 4</span><span className="status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div></section></div>
+    <section className="code-window"><div className="editor-tabs"><div className="editor-tab"><FileCode2 size={14} /> {file}.luau {!saved && <i />}</div><div className="editor-actions"><span>Luau</span><button className="icon-btn" onClick={() => setSaved(true)} title="Save"><Save size={15} /></button><button className="icon-btn"><MoreHorizontal size={16} /></button></div></div><div className="monaco-area"><Editor height="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCodeByFile((current) => ({ ...current, [file]: v || "" })); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: false }, padding: { top: 18 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "on", suggestOnTriggerCharacters: true, quickSuggestions: true, bracketPairColorization: { enabled: true }, smoothScrolling: true }} /></div><div className="bottom-panel"><div className="bottom-tabs">{["Output","Problems","Terminal"].map((v) => <button key={v} className={panel === v ? "active" : ""} onClick={() => setPanel(v)}>{v}</button>)}</div><div className="bottom-message">{panel === "Output" ? <>Ambiente Luau pronto.<br /><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "O terminal estará disponível em uma próxima atualização."}</div></div><div className="editor-status"><span><GitBranch size={12} /> main</span><span>Ln 1, Col 1</span><span>UTF-8</span><span>Espaços: 4</span><span className="status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div></section></div>
   </div>;
 }
 
@@ -88,9 +110,9 @@ const initialElements: UIElement[] = [
   { id: 3, type: "TextButton", name: "PlayButton", x: 120, y: 134, width: 170, height: 42, text: "Play game", color: "#8b5cf6", visible: true }
 ];
 function DesignerPage() {
-  const [items, setItems] = useState(initialElements);
-  const [selectedId, setSelectedId] = useState(1);
-  const [preview, setPreview] = useState(false);
+  const [items, setItems] = usePersistentState("devhub:designer-elements", initialElements);
+  const [selectedId, setSelectedId] = usePersistentState("devhub:designer-selection", 1);
+  const [preview, setPreview] = usePersistentState("devhub:designer-preview", false);
   const [zoom, setZoom] = useState(0.65);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ pointerId: number; id: number; x: number; y: number; startX: number; startY: number } | null>(null);
@@ -156,11 +178,11 @@ function DesignerPage() {
   </div>;
 }
 function AnimatorPage() {
-  const [duration, setDuration] = useState(1.2);
-  const [easing, setEasing] = useState("Quad");
+  const [duration, setDuration] = usePersistentState("devhub:animation-duration", 1.2);
+  const [easing, setEasing] = usePersistentState("devhub:animation-easing", "Quad");
   const [playing, setPlaying] = useState(false);
-  const [keys, setKeys] = useState([0, 0.4, 1.2]);
-  const [selected, setSelected] = useState(1);
+  const [keys, setKeys] = usePersistentState("devhub:animation-keyframes", [0, 0.4, 1.2]);
+  const [selected, setSelected] = usePersistentState("devhub:animation-selected-keyframe", 1);
   return <div className="page-content"><Heading title="UI Animator" subtitle="Crie animações de interface com quadros-chave e transições." action={<button className="btn primary small" onClick={() => setKeys((v) => [...v, Math.min(duration, (v[v.length - 1] || 0) + .2)].sort((a,b) => a-b))}><Plus size={14} /> Add keyframe</button>} />
     <div className="animator-grid"><section className="preview-card"><div className="panel-head">PRÉVIA <span>MAINFRAME</span></div><div className="animation-stage"><div className={"animated-card" + (playing ? " playing" : "")}><Zap size={17} /><strong>Bem-vindo de volta</strong><span>Sua próxima aventura começa aqui.</span><button>Continuar</button></div></div><div className="preview-controls"><button className="btn primary small" onClick={() => setPlaying(!playing)}>{playing ? "Pause preview" : <><Activity size={14} /> Play preview</>}</button><span>{duration.toFixed(1)}s duration</span></div></section><section className="animation-settings"><div className="panel-head">CONFIGURAÇÕES DA ANIMAÇÃO</div><label className="field">Propriedade de destino<select defaultValue="Position"><option>Position</option><option>Size</option><option>Rotation</option><option>BackgroundTransparency</option><option>TextTransparency</option></select></label><label className="field">Tipo de transição<select value={easing} onChange={(e) => setEasing(e.target.value)}>{["Linear","Sine","Quad","Cubic","Quart","Quint","Bounce","Elastic","Back"].map((v) => <option key={v}>{v}</option>)}</select></label><label className="field">Duration <b>{duration.toFixed(1)}s</b><input className="range" type="range" min=".2" max="5" step=".1" value={duration} onChange={(e) => setDuration(Number(e.target.value))} /></label><div className="info-note"><Circle size={13} /> Preview-only until Studio sync is implemented.</div></section></div>
     <section className="timeline"><div className="timeline-head"><div className="panel-head">TIMELINE <span>WELCOME PANEL</span></div><button className="icon-btn" onClick={() => setKeys([0])}><RefreshCw size={14} /></button></div><div className="ruler"><span>0.0s</span><span>0.3s</span><span>0.6s</span><span>0.9s</span><span>{duration.toFixed(1)}s</span></div><div className="track"><div className="track-name"><Eye size={13} /> MainFrame <small>Position</small></div><div className="track-lane">{keys.map((time, i) => <button key={i} className={"key-dot" + (selected === i ? " chosen" : "")} style={{ left: (Math.min(98, time / duration * 100)) + "%" }} onClick={() => setSelected(i)} title={"Keyframe at " + time.toFixed(1) + "s"} />)}</div></div><div className="timeline-foot"><span>{keys.length} keyframes</span><span>Selected: {(keys[selected] || 0).toFixed(2)}s</span><button onClick={() => setKeys((v) => v.filter((_, i) => i !== selected))}><Trash2 size={13} /> Remove selected</button></div></section>
@@ -168,10 +190,10 @@ function AnimatorPage() {
 }
 
 function ComponentsPage() {
-  const [toggle, setToggle] = useState(true);
-  const [volume, setVolume] = useState(65);
-  const [progress, setProgress] = useState(42);
-  const [filter, setFilter] = useState("All");
+  const [toggle, setToggle] = usePersistentState("devhub:components-toggle", true);
+  const [volume, setVolume] = usePersistentState("devhub:components-volume", 65);
+  const [progress, setProgress] = usePersistentState("devhub:components-progress", 42);
+  const [filter, setFilter] = usePersistentState("devhub:components-filter", "All");
   const show = (category: string) => filter === "All" || filter === category;
   return <div className="page-content"><Heading title="Components" subtitle="Teste componentes reutilizáveis para seus projetos Roblox." action={<Pill tone="green"><Check size={12} /> Interactive previews</Pill>} /><div className="filters">{["All","Inputs","Feedback","Layout"].map((v) => <button key={v} className={filter === v ? "active" : ""} onClick={() => setFilter(v)}>{v}</button>)}</div><div className="component-grid">
     {show("Inputs") && <><div className="component-card"><div className="component-head"><div><small>INPUT · SWITCH</small><h3>Toggle</h3></div><Pill tone="green">Ready</Pill></div><p>Um controle liga/desliga para configurações e opções.</p><div className="component-demo demo-row"><span>Ativar notificações</span><button className={"switch" + (toggle ? " on" : "")} onClick={() => setToggle(!toggle)}><i /></button></div><div className="component-foot"><code>Toggle</code><span>{toggle ? "Enabled" : "Disabled"}</span></div></div><div className="component-card"><div className="component-head"><div><small>INPUT · RANGE</small><h3>Slider</h3></div><Pill tone="green">Ready</Pill></div><p>Permite escolher um valor dentro de um intervalo.</p><div className="component-demo"><div className="demo-row"><span>Volume</span><b>{volume}%</b></div><input className="range" type="range" min="0" max="100" value={volume} onChange={(e) => setVolume(Number(e.target.value))} /></div><div className="component-foot"><code>Slider</code><span>0 — 100</span></div></div></>}
@@ -181,7 +203,7 @@ function ComponentsPage() {
 }
 
 function ExplorerPage() {
-  const [expanded, setExpanded] = useState(["Workspace","ReplicatedStorage","StarterGui"]);
+  const [expanded, setExpanded] = usePersistentState("devhub:explorer-expanded", ["Workspace","ReplicatedStorage","StarterGui"]);
   const [selected, setSelected] = useState("Workspace");
   const tree = [{ name:"Workspace", icon:Box, children:["Camera","Terrain","Baseplate"] },{ name:"Players",icon:Blocks,children:[] },{ name:"Lighting",icon:Palette,children:["Atmosphere"] },{ name:"ReplicatedStorage",icon:Folder,children:["Remotes","Modules"] },{ name:"ServerScriptService",icon:Terminal,children:["ServerScript"] },{ name:"StarterGui",icon:LayoutTemplate,children:["ScreenGui","MainMenu"] },{ name:"StarterPlayer",icon:Monitor,children:["StarterPlayerScripts"] }];
   return <div className="page-content"><Heading title="Project Explorer" subtitle="Navegue por uma hierarquia de exemplo do DataModel Roblox." action={<Pill tone="amber">Sample project</Pill>} /><div className="explorer-layout"><section className="explorer-tree"><div className="panel-head">ARQUIVOS <Search size={14} /></div><div className="tree-root"><ChevronDown size={14} /><Box size={15} /> Game</div>{tree.map((node) => <div key={node.name}><button className={"tree-row" + (selected === node.name ? " selected" : "")} onClick={() => { setSelected(node.name); setExpanded((v) => v.includes(node.name) ? v.filter((n) => n !== node.name) : [...v,node.name]); }}><span>{node.children.length ? expanded.includes(node.name) ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : null}</span><node.icon size={15} />{node.name}</button>{expanded.includes(node.name) && node.children.map((child) => <button key={child} className={"tree-row child" + (selected === child ? " selected" : "")} onClick={() => setSelected(child)}><FileCode2 size={14} />{child}</button>)}</div>)}</section><section className="explorer-details"><div className="panel-head">PROPERTIES <span>PRÉVIA SOMENTE LEITURA</span></div><div className="selected-object"><div><Box size={19} /></div><span><strong>{selected}</strong><small>Instance · Roblox DataModel</small></span></div><div className="explorer-props"><div><span>Name</span><b>{selected}</b></div><div><span>ClassName</span><b>{tree.find((n) => n.name === selected)?.name || "Instance"}</b></div><div><span>Parent</span><b>Game</b></div><div><span>Archivable</span><b>True</b></div></div><div className="info-note"><Plug size={15} /> A inspeção em tempo real estará disponível após conectar o Roblox Studio.</div></section></div></div>;
@@ -227,14 +249,14 @@ function ConnectPage() {
 }
 
 function SettingsPage() {
-  const [compact, setCompact] = useState(false);
-  const [sounds, setSounds] = useState(false);
-  const [indent, setIndent] = useState("4 spaces");
+  const [compact, setCompact] = usePersistentState("devhub:settings-compact", false);
+  const [sounds, setSounds] = usePersistentState("devhub:settings-sounds", false);
+  const [indent, setIndent] = usePersistentState("devhub:settings-indent", "4 spaces");
   return <div className="page-content"><Heading title="Settings" subtitle="Personalize seu ambiente DevHub." /><div className="settings-stack"><section className="settings-card"><div className="settings-card-head"><div><h3>Editor preferences</h3><p>Configure o comportamento do editor.</p></div><Code2 size={18} /></div><label className="settings-row"><span><b>Indentation</b><small>Indentação padrão para novos scripts</small></span><select value={indent} onChange={(e) => setIndent(e.target.value)}><option>2 spaces</option><option>4 spaces</option><option>Tabs</option></select></label><label className="settings-row"><span><b>Compact sidebar</b><small>Use uma barra lateral mais estreita</small></span><input type="checkbox" checked={compact} onChange={(e) => setCompact(e.target.checked)} /></label></section><section className="settings-card"><div className="settings-card-head"><div><h3>Workspace</h3><p>Controle os avisos da interface.</p></div><Settings2 size={18} /></div><label className="settings-row"><span><b>Interface sounds</b><small>Reproduzir sons nas ações do ambiente</small></span><input type="checkbox" checked={sounds} onChange={(e) => setSounds(e.target.checked)} /></label><div className="settings-row"><span><b>Appearance</b><small>Tema atual do DevHub</small></span><Pill tone="purple">Dark</Pill></div></section><div className="info-note"><CircleHelp size={15} /> As preferências ficam salvas apenas nesta prévia e ainda não são sincronizadas com uma conta.</div></div></div>;
 }
 
 export default function DevHubApp() {
-  const [page, setPage] = useState<Page>("Overview");
+  const [page, setPage] = usePersistentState<Page>("devhub:active-page", "Overview");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
   const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage /> : page === "Connect" ? <ConnectPage /> : <SettingsPage />;
