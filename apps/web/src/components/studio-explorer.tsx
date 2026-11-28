@@ -33,7 +33,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
   const [expanded, setExpanded] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node])), [nodes]);
+  const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node] as const)), [nodes]);
   const children = useMemo(() => {
     const map = new Map<string | null, StudioNode[]>();
     for (const node of nodes) map.set(node.parentId, [...(map.get(node.parentId) || []), node]);
