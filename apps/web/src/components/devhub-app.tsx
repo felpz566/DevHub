@@ -91,6 +91,11 @@ function DesignerPage() {
   const [items, setItems] = useState(initialElements);
   const [selectedId, setSelectedId] = useState(1);
   const [preview, setPreview] = useState(false);
+  const [zoom, setZoom] = useState(0.65);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const drag = useRef<{ pointerId: number; id: number; x: number; y: number; startX: number; startY: number } | null>(null);
+  const pinch = useRef<{ distance: number; zoom: number } | null>(null);
+  const canvasAreaRef = useRef<HTMLDivElement>(null);
   const selected = items.find((i) => i.id === selectedId);
   const update = (patch: Partial<UIElement>) => setItems((all) => all.map((i) => i.id === selectedId ? { ...i, ...patch } : i));
   const add = (type: ElementType) => {
@@ -98,13 +103,58 @@ function DesignerPage() {
     const item: UIElement = { id, type, name: type + id, x: 85, y: 80 + items.length * 9, width: type === "Frame" ? 210 : 160, height: type === "Frame" ? 130 : 38, text: type === "TextLabel" ? "New label" : type === "TextButton" ? "Button" : type === "Toggle" ? "Enable feature" : type === "Slider" ? "Volume" : "", color: type === "Frame" ? "#171923" : type === "TextButton" ? "#8b5cf6" : "#f4f4f5", visible: true };
     setItems((all) => [...all, item]); setSelectedId(id);
   };
-  return <div className="page-content"><Heading title="UI Designer" subtitle="Monte sua interface usando elementos visuais." action={<><button className="btn secondary small" onClick={() => setPreview(!preview)}><Eye size={14} /> {preview ? "Edit mode" : "Preview"}</button><button className="btn primary small" onClick={() => add("Frame")}><Plus size={14} /> Add frame</button></>} />
-    <div className="designer-layout"><aside className="designer-tools"><div className="panel-head">TOOLBOX</div><span className="toolbox-label">CONTAINERS</span><button onClick={() => add("Frame")}><Square size={15} /> Frame <Plus size={13} /></button><span className="toolbox-label">BASIC</span><button onClick={() => add("TextLabel")}><span className="text-glyph">T</span> TextLabel <Plus size={13} /></button><button onClick={() => add("TextButton")}><MousePointer2 size={15} /> TextButton <Plus size={13} /></button><button onClick={() => add("ImageLabel")}><Palette size={15} /> ImageLabel <Plus size={13} /></button><span className="toolbox-label">INTERACTIVE</span><button onClick={() => add("Toggle")}><Radio size={15} /> Toggle <Plus size={13} /></button><button onClick={() => add("Slider")}><SlidersHorizontal size={15} /> Slider <Plus size={13} /></button><div className="toolbox-tip"><Sparkles size={14} /> Selecione um componente para adicioná-lo à área de criação.</div></aside>
-    <section className="design-stage"><div className="stage-toolbar"><span><Monitor size={14} /> ScreenGui <ChevronRight size={13} /> MainFrame</span><span>100% <MoreHorizontal size={15} /></span></div><div className="canvas-area"><div className={"design-canvas" + (preview ? " preview" : "")}>{items.map((item) => <button key={item.id} onClick={() => !preview && setSelectedId(item.id)} className="canvas-element" style={{ left: item.x, top: item.y, width: item.width, height: item.height, display: item.visible ? "flex" : "none", color: item.type === "Frame" ? "#a1a1aa" : item.color, background: item.type === "Frame" ? item.color : item.type === "TextButton" ? item.color : "transparent", border: !preview && selectedId === item.id ? "1px solid #a78bfa" : item.type === "Frame" ? "1px solid #343746" : "1px solid transparent", borderRadius: item.type === "TextButton" || item.type === "Toggle" ? 7 : 3, boxShadow: !preview && selectedId === item.id ? "0 0 0 3px #8b5cf633" : "none" }}>{item.type === "Frame" ? item.name : item.type === "Toggle" ? <>{item.text}<i className="mini-switch" /></> : item.type === "Slider" ? <>{item.text}<i className="mini-slider" /></> : item.text || item.name}</button>)}</div><span className="canvas-dimensions">Canvas · 800 × 500</span></div><div className="stage-foot"><span><MousePointer2 size={13} /> Select</span><span>⌗ Snap to grid</span><span>{items.length} elements</span></div></section>
-    <aside className="properties-panel"><div className="panel-head">PROPERTIES <Settings2 size={14} /></div>{selected ? <div className="properties-content"><div className="selected-object"><div><Box size={17} /></div><span><strong>{selected.name}</strong><small>{selected.type}</small></span></div><label className="field">Name<input value={selected.name} onChange={(e) => update({ name: e.target.value })} /></label>{selected.type !== "Frame" && <label className="field">Text<input value={selected.text} onChange={(e) => update({ text: e.target.value })} /></label>}<div className="property-label">SIZE</div><div className="field-grid"><label className="field">Width<input type="number" value={selected.width} onChange={(e) => update({ width: Number(e.target.value) })} /></label><label className="field">Height<input type="number" value={selected.height} onChange={(e) => update({ height: Number(e.target.value) })} /></label></div><div className="property-label">POSITION</div><div className="field-grid"><label className="field">X<input type="number" value={selected.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label><label className="field">Y<input type="number" value={selected.y} onChange={(e) => update({ y: Number(e.target.value) })} /></label></div><div className="property-label">APPEARANCE</div><label className="field">Color<div className="color-input"><input type="color" value={selected.color} onChange={(e) => update({ color: e.target.value })} /><span>{selected.color}</span></div></label><label className="toggle-line">Visible<input type="checkbox" checked={selected.visible} onChange={(e) => update({ visible: e.target.checked })} /></label><button className="delete-btn" onClick={() => { setItems((all) => all.filter((i) => i.id !== selectedId)); setSelectedId(items.find((i) => i.id !== selectedId)?.id || 0); }}><Trash2 size={14} /> Delete element</button></div> : <p className="empty-props">Selecione um elemento para editar suas propriedades.</p>}</aside></div>
+  const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const target = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>(".canvas-element") : null;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    event.currentTarget.setPointerCapture(event.pointerId);
+    if (pointers.current.size >= 2) {
+      const points = [...pointers.current.values()];
+      pinch.current = { distance: Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y), zoom };
+      drag.current = null;
+      return;
+    }
+    if (target && !preview) {
+      const id = Number(target.dataset.elementId);
+      const item = items.find((entry) => entry.id === id);
+      if (!item) return;
+      setSelectedId(id);
+      drag.current = { pointerId: event.pointerId, id, x: item.x, y: item.y, startX: event.clientX, startY: event.clientY };
+    } else {
+      drag.current = null;
+    }
+  };
+  const pointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointers.current.has(event.pointerId)) return;
+    pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.current.size >= 2 && pinch.current) {
+      const points = [...pointers.current.values()];
+      const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      setZoom(Math.max(0.35, Math.min(1.5, pinch.current.zoom * distance / Math.max(1, pinch.current.distance))));
+      return;
+    }
+    const activeDrag = drag.current;
+    if (!activeDrag || activeDrag.pointerId !== event.pointerId || preview) return;
+    const scale = Math.max(0.1, zoom);
+    const dx = (event.clientX - activeDrag.startX) / scale;
+    const dy = (event.clientY - activeDrag.startY) / scale;
+    setItems((all) => all.map((item) => item.id === activeDrag.id ? { ...item, x: Math.max(0, Math.round(activeDrag.x + dx)), y: Math.max(0, Math.round(activeDrag.y + dy)) } : item));
+  };
+  const pointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(event.pointerId);
+    if (pointers.current.size < 2) pinch.current = null;
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+  };
+  const fitCanvas = () => {
+    const width = canvasAreaRef.current?.clientWidth || 800;
+    setZoom(Math.max(0.35, Math.min(1.1, (width - 36) / 800)));
+  };
+  return <div className="page-content"><Heading title="UI Designer" subtitle="Monte sua interface visualmente. Arraste os elementos e ajuste o zoom." action={<><button className="btn secondary small" onClick={() => setPreview(!preview)}><Eye size={14} /> {preview ? "Editar" : "Prévia"}</button><button className="btn primary small" onClick={() => add("Frame")}><Plus size={14} /> Adicionar frame</button></>} />
+    <div className="designer-layout"><aside className="designer-tools"><div className="panel-head">COMPONENTES</div><span className="toolbox-label">CONTAINERS</span><button onClick={() => add("Frame")}><Square size={15} /> Frame <Plus size={13} /></button><span className="toolbox-label">BÁSICOS</span><button onClick={() => add("TextLabel")}><span className="text-glyph">T</span> TextLabel <Plus size={13} /></button><button onClick={() => add("TextButton")}><MousePointer2 size={15} /> TextButton <Plus size={13} /></button><button onClick={() => add("ImageLabel")}><Palette size={15} /> ImageLabel <Plus size={13} /></button><span className="toolbox-label">INTERATIVOS</span><button onClick={() => add("Toggle")}><Radio size={15} /> Toggle <Plus size={13} /></button><button onClick={() => add("Slider")}><SlidersHorizontal size={15} /> Slider <Plus size={13} /></button><div className="toolbox-tip">Escolha um componente para adicionar à área de criação.</div></aside>
+    <section className="design-stage"><div className="stage-toolbar"><span><Monitor size={14} /> ScreenGui <ChevronRight size={13} /> MainFrame</span><div className="zoom-controls"><button className="icon-btn" onClick={() => setZoom((value) => Math.max(0.35, Number((value - 0.1).toFixed(2))))} aria-label="Diminuir zoom">−</button><span>{Math.round(zoom * 100)}%</span><button className="icon-btn" onClick={() => setZoom((value) => Math.min(1.5, Number((value + 0.1).toFixed(2))))} aria-label="Aumentar zoom">+</button><button className="icon-btn fit-button" onClick={fitCanvas}>Ajustar</button></div></div>
+    <div className="canvas-area" ref={canvasAreaRef}><div className="canvas-zoom-shell" style={{ width: 800 * zoom, height: 500 * zoom }}><div className={"design-canvas" + (preview ? " preview" : "")} style={{ transform: `scale(${zoom})` }} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd}>{items.map((item) => <button key={item.id} data-element-id={item.id} type="button" onClick={() => !preview && setSelectedId(item.id)} className="canvas-element" style={{ left: item.x, top: item.y, width: item.width, height: item.height, display: item.visible ? "flex" : "none", color: item.type === "Frame" ? "#a1a1aa" : item.color, background: item.type === "Frame" ? item.color : item.type === "TextButton" ? item.color : "transparent", border: !preview && selectedId === item.id ? "1px solid #aab4c2" : item.type === "Frame" ? "1px solid #343746" : "1px solid transparent", borderRadius: item.type === "TextButton" || item.type === "Toggle" ? 7 : 3, boxShadow: !preview && selectedId === item.id ? "0 0 0 3px #aab4c233" : "none" }}>{item.type === "Frame" ? item.name : item.type === "Toggle" ? <>{item.text}<i className="mini-switch" /></> : item.type === "Slider" ? <>{item.text}<i className="mini-slider" /></> : item.text || item.name}</button>)}</div></div><span className="canvas-dimensions">Área de criação · 800 × 500 · Arraste para mover · Pinça para zoom</span></div><div className="stage-foot"><span><MousePointer2 size={13} /> Toque e arraste</span><span>Zoom por pinça</span><span>{items.length} elementos</span></div></section>
+    <aside className="properties-panel"><div className="panel-head">PROPRIEDADES <Settings2 size={14} /></div>{selected ? <div className="properties-content"><div className="selected-object"><div><Box size={17} /></div><span><strong>{selected.name}</strong><small>{selected.type}</small></span></div><label className="field">Nome<input value={selected.name} onChange={(e) => update({ name: e.target.value })} /></label>{selected.type !== "Frame" && <label className="field">Texto<input value={selected.text} onChange={(e) => update({ text: e.target.value })} /></label>}<div className="property-label">TAMANHO</div><div className="field-grid"><label className="field">Largura<input type="number" value={selected.width} onChange={(e) => update({ width: Number(e.target.value) })} /></label><label className="field">Altura<input type="number" value={selected.height} onChange={(e) => update({ height: Number(e.target.value) })} /></label></div><div className="property-label">POSIÇÃO</div><div className="field-grid"><label className="field">X<input type="number" value={selected.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label><label className="field">Y<input type="number" value={selected.y} onChange={(e) => update({ y: Number(e.target.value) })} /></label></div><div className="property-label">APARÊNCIA</div><label className="field">Cor<div className="color-input"><input type="color" value={selected.color} onChange={(e) => update({ color: e.target.value })} /><span>{selected.color}</span></div></label><label className="toggle-line">Visível<input type="checkbox" checked={selected.visible} onChange={(e) => update({ visible: e.target.checked })} /></label><button className="delete-btn" onClick={() => { setItems((all) => all.filter((i) => i.id !== selectedId)); setSelectedId(items.find((i) => i.id !== selectedId)?.id || 0); }}>Excluir elemento</button></div> : <p className="empty-props">Selecione um elemento para editar suas propriedades.</p>}</aside></div>
   </div>;
 }
-
 function AnimatorPage() {
   const [duration, setDuration] = useState(1.2);
   const [easing, setEasing] = useState("Quad");
