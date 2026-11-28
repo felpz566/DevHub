@@ -80,3 +80,60 @@ export type StudioMessage = StudioHandshake | StudioHeartbeat | WebCommand | Stu
 
 export const MAX_PROTOCOL_MESSAGE_BYTES = 64 * 1024;
 export const MAX_TREE_CHUNK_NODES = 100;
+
+
+export interface StudioTreeNode {
+  id: string;
+  parentId: string | null;
+  name: string;
+  className: string;
+  hasChildren: boolean;
+  properties: Record<string, unknown>;
+}
+
+export interface StudioTreeChunk {
+  type: "tree:chunk";
+  requestId: string;
+  chunkIndex: number;
+  nodes: StudioTreeNode[];
+  done: boolean;
+}
+
+export interface StudioInstanceAdded {
+  type: "instance:added";
+  node: StudioTreeNode;
+}
+
+export interface StudioInstanceRemoved {
+  type: "instance:removed";
+  objectId: string;
+}
+
+export interface StudioPropertyChanged {
+  type: "property:changed";
+  objectId: string;
+  property: string;
+  value: unknown;
+}
+
+export interface StudioPropertySet {
+  type: "property:set";
+  requestId: string;
+  objectId: string;
+  property: string;
+  value: unknown;
+}
+
+export interface StudioInstanceCreate {
+  type: "instance:create";
+  requestId: string;
+  parentId: string;
+  className: "Part" | "Folder" | "Model" | "SpawnLocation";
+  name?: string;
+}
+
+export interface StudioInstanceDelete {
+  type: "instance:delete";
+  requestId: string;
+  objectId: string;
+}
