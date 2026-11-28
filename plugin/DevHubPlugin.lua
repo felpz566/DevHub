@@ -340,7 +340,6 @@ local function handleCommand(payload)
         local instance = Instance.new(className)
         instance.Name = tostring(payload.name or className)
         instance.Parent = parent
-        sendAdded(instance)
         postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
         return
     end
