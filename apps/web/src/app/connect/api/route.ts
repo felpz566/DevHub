@@ -208,7 +208,7 @@ export async function POST(request: NextRequest) {
             expires_at: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000).toISOString(),
           }),
         });
-        return json({ ok: true, sessionId: session.session_id, serverTime: Date.now() });
+        return json({ ok: true, sessionId: session.session_id, serverTime: Date.now(), paired: Boolean(session.web_token_hash) });
       }
 
       if (body.action === "status") {
