@@ -23,3 +23,46 @@
 .pairing-form input{min-width:0;flex:1;background:#0d1014;border:1px solid #3a424d;border-radius:7px;padding:11px 13px;color:#f1f3f5;font:600 17px ui-monospace,monospace;letter-spacing:5px}
 .pairing-form input:focus{outline:1px solid #aeb8c5;border-color:#aeb8c5}.pairing-form small{display:block;margin-top:9px;font-size:10px;color:#aeb8c5}.pairing-form .pairing-error{color:#e2a5a5}.pairing-form button:disabled{opacity:.6;cursor:wait}
 @media(max-width:560px){.pairing-form>div{flex-direction:column}.pairing-form .btn{width:100%}}
+
+
+/* Editor de interface: interação por mouse, toque e gestos multitoque. */
+.brand{gap:0}
+.brand-mark{display:none}
+.brand>span{letter-spacing:-.45px}
+.designer-layout{min-width:0}
+.design-stage{min-height:0}
+.stage-toolbar{gap:8px}
+.zoom-controls{display:flex;align-items:center;gap:7px}
+.zoom-controls>span{min-width:38px;text-align:center;font-variant-numeric:tabular-nums;color:#d3d9e1}
+.zoom-controls .icon-btn{width:27px;height:27px;display:grid;place-items:center;border:1px solid #343b46;border-radius:6px;background:#171b21;color:#e2e7ed;font-size:16px}
+.zoom-controls .fit-button{width:auto;padding:0 8px;font-size:9px}
+.canvas-area{justify-content:center;align-items:center;overscroll-behavior:contain;touch-action:pan-x pan-y}
+.canvas-zoom-shell{position:relative;flex:none;max-width:none}
+.design-canvas{position:absolute;left:0;top:0;width:800px;height:500px;min-height:0;max-height:none;transform-origin:top left;touch-action:none;user-select:none;-webkit-user-select:none}
+.canvas-element{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+.canvas-element:active{cursor:grabbing}
+@media(max-width:800px){
+  .designer-layout{height:auto;min-height:0;grid-template-columns:1fr;overflow:visible}
+  .designer-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border:0;border-bottom:1px solid #2a3039;padding:10px}
+  .designer-tools .panel-head,.designer-tools .toolbox-label,.designer-tools .toolbox-tip{grid-column:1/-1}
+  .designer-tools .toolbox-label{margin:9px 7px 3px}
+  .designer-tools>button{min-height:38px;font-size:11px}
+  .design-stage{height:560px;min-height:560px}
+  .canvas-area{justify-content:flex-start;align-items:flex-start;padding:18px;min-height:0}
+  .properties-panel{grid-column:1;border:0;border-top:1px solid #2a3039;max-height:none}
+  .properties-content{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .selected-object,.delete-btn{grid-column:1/-1}
+}
+@media(max-width:560px){
+  .stage-toolbar{padding:0 9px;font-size:9px}
+  .stage-toolbar>span:first-child{gap:4px}
+  .zoom-controls{gap:4px}
+  .zoom-controls .icon-btn{width:29px;height:29px}
+  .zoom-controls .fit-button{padding:0 6px}
+  .design-stage{height:500px;min-height:500px}
+  .canvas-area{padding:12px;overflow:auto}
+  .properties-content{grid-template-columns:1fr 1fr}
+  .field{font-size:10px}
+  .field input{font-size:12px;min-height:36px}
+  .stage-foot{gap:9px;padding:0 9px;font-size:9px}
+}
