@@ -116,6 +116,10 @@ export async function POST(request: NextRequest) {
 
   try {
     if (body.action === "connect") {
+      const nowIso = new Date().toISOString();
+      await db("devhub_connect_pairings?expires_at=lt." + encodeURIComponent(nowIso), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+      await db("devhub_connect_sessions?expires_at=lt." + encodeURIComponent(nowIso), { method: "DELETE", headers: { Prefer: "return=minimal" } });
+
       const sessionId = randomUUID();
       const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
       const pairingCode = String(randomInt(100000, 1000000));
