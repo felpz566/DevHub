@@ -4,6 +4,8 @@ export type ConnectionStatus =
   | "connected"
   | "reconnecting";
 
+export type StudioPath = string[];
+
 export interface StudioHandshake {
   type: "studio:handshake";
   protocolVersion: 1;
@@ -15,4 +17,66 @@ export interface StudioHeartbeat {
   sentAt: number;
 }
 
-export type StudioMessage = StudioHandshake | StudioHeartbeat;
+export interface TreeGetCommand {
+  type: "tree:get";
+  requestId: string;
+  cursor?: string;
+  maxNodes?: number;
+}
+
+export interface ScriptReadCommand {
+  type: "script:read";
+  requestId: string;
+  path: StudioPath;
+}
+
+export interface ScriptWriteCommand {
+  type: "script:write";
+  requestId: string;
+  path: StudioPath;
+  source: string;
+  baseHash: string;
+}
+
+export interface StudioCommandResult<T = unknown> {
+  type: "command:result";
+  requestId: string;
+  ok: boolean;
+  result?: T;
+  error?: string;
+}
+
+export interface TreeChunk {
+  type: "tree:chunk";
+  requestId: string;
+  nodes: Array<{
+    name: string;
+    className: string;
+    path: StudioPath;
+    hasChildren: boolean;
+  }>;
+  nextCursor?: string;
+  done: boolean;
+}
+
+export interface ScriptReadResult {
+  type: "script:read:result";
+  requestId: string;
+  path: StudioPath;
+  source: string;
+  hash: string;
+}
+
+export interface ScriptWriteResult {
+  type: "script:write:result";
+  requestId: string;
+  path: StudioPath;
+  hash: string;
+}
+
+export type WebCommand = TreeGetCommand | ScriptReadCommand | ScriptWriteCommand;
+export type StudioResult = StudioCommandResult | TreeChunk | ScriptReadResult | ScriptWriteResult;
+export type StudioMessage = StudioHandshake | StudioHeartbeat | WebCommand | StudioResult;
+
+export const MAX_PROTOCOL_MESSAGE_BYTES = 64 * 1024;
+export const MAX_TREE_CHUNK_NODES = 100;
