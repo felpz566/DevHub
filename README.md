@@ -2,16 +2,22 @@
 
 **An open-source development workspace for Roblox scripters and UI creators.**
 
-DevHub connects a web-based development environment to Roblox Studio through a Studio plugin and a shared API.
+DevHub is a web-based toolkit designed to work alongside Roblox Studio through a Studio plugin and a shared API.
 
-## Goals
+## Frontend preview
 
-- **Code Editor:** edit Luau scripts with a powerful browser-based editor.
-- **UI Designer:** create and configure Roblox interfaces visually.
-- **UI Animator:** build interface animations with timelines, keyframes, easing, and live previews.
-- **Project Explorer:** inspect and navigate the Roblox Studio data model.
-- **DevHub AI:** understand project context and help create or modify scripts and instances.
-- **Studio Sync:** synchronize changes between the web workspace and Roblox Studio.
+The first interactive frontend is now in place. It currently runs with local demo state and sample project data; no backend or live Studio connection is wired yet.
+
+### Workspace tools
+
+- **Overview:** workspace dashboard, tool shortcuts, and connection summary.
+- **Code Editor:** Monaco-based Luau editor with syntax highlighting, sample scripts, and basic autocomplete suggestions.
+- **UI Designer:** visual canvas with Frames, TextLabels, TextButtons, ImageLabels, toggles, and sliders; select elements and edit their names, text, size, position, color, and visibility.
+- **UI Animator:** animation preview, timeline, keyframes, easing selection, and duration controls.
+- **Components:** interactive previews for toggles, sliders, progress bars, notifications, cards, and buttons.
+- **Project Explorer:** sample Roblox DataModel hierarchy and read-only property preview.
+- **Connect:** connection status and setup instructions. The Studio plugin will initiate the connection from inside Roblox Studio.
+- **Settings:** local editor and workspace preferences.
 
 ## Architecture
 
@@ -30,7 +36,7 @@ DevHub/
 
 ## Getting started
 
-Requirements: Node.js LTS and a package manager (npm is supported).
+Requirements: Node.js 20+ and npm.
 
 ```bash
 npm install
@@ -39,13 +45,13 @@ npm run dev
 
 The web app runs at [http://localhost:3000](http://localhost:3000).
 
-## Project status
+## Current limitations
 
-DevHub is in its initial foundation phase. The first milestone is establishing the web workspace and shared project structure. Studio connectivity, synchronization, and editing features will be added incrementally.
-
-## Contributing
-
-Contributions are welcome. Please open an issue to discuss substantial changes before submitting a pull request.
+The frontend is currently a prototype:
+- UI edits, animation keyframes, settings, and code changes live in browser state only.
+- The Project Explorer uses sample data.
+- The Connect page displays a disconnected placeholder until the plugin/API handshake is implemented.
+- Framework tools and AI assistant are intentionally deferred to a later phase.
 
 ## License
 
