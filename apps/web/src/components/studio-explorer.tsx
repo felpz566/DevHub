@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import { Box, ChevronDown, ChevronRight, FileCode2, Folder, RefreshCw, Search, SlidersHorizontal } from "lucide-react";
+import { Box, ChevronDown, ChevronRight, FileCode2, Folder, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 
 export type StudioNode = {
   id: string;
@@ -26,7 +26,7 @@ function displayValue(value: unknown) {
   return String(value ?? "");
 }
 
-export default function StudioExplorer({ nodes, connected, onRefresh, onSetProperty }: Props) {
+export default function StudioExplorer({ nodes, connected, onRefresh, onSetProperty, onCreate, onDelete }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [query, setQuery] = useState("");
@@ -71,7 +71,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
     setDrafts((old) => ({ ...old, [key]: raw }));
   };
   return <div className="page-content">
-    <div className="page-heading"><div><div className="kicker">ROBLOX STUDIO</div><h1>Explorer</h1><p>Árvore real da Place conectada e propriedades sincronizadas.</p></div><button className="btn secondary small" onClick={onRefresh} disabled={!connected}><RefreshCw size={14}/> Atualizar</button></div>
+    <div className="page-heading"><div><div className="kicker">ROBLOX STUDIO</div><h1>Explorer</h1><p>Árvore real da Place conectada e propriedades sincronizadas.</p></div><div className="row-actions"><button className="btn secondary small" onClick={() => { const parent = selected && ["Workspace", "Folder", "Model"].includes(selected.className) ? selected : nodes.find((node) => node.className === "Workspace"); if (parent) void onCreate(parent.id, "Part"); }} disabled={!connected}><Plus size={14}/> Criar Part</button><button className="btn secondary small" onClick={onRefresh} disabled={!connected}><RefreshCw size={14}/> Atualizar</button></div></div>
     <div className="explorer-layout">
       <section className="explorer-tree"><div className="panel-head">EXPLORER <span>{nodes.length} objetos</span></div><label className="search-box"><Search size={14}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar objeto..."/></label>
         <div className="tree-root"><Box size={15}/> Game</div>
@@ -80,7 +80,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
       </section>
       <section className="explorer-details"><div className="panel-head">PROPRIEDADES <SlidersHorizontal size={14}/></div>
         {selected ? <><div className="selected-object"><div><Box size={19}/></div><span><strong>{selected.name}</strong><small>{selected.className}</small></span></div>
-          <div className="explorer-props">{propertyRows.map(([key, value]) => <label key={key}><span>{key}</span>{typeof value === "boolean" ? <input type="checkbox" checked={drafts[key] === undefined ? value : drafts[key] === "true"} onChange={(event) => setValue(key, String(event.target.checked))}/> : <input value={drafts[key] ?? displayValue(value)} onChange={(event) => setDrafts((old) => ({ ...old, [key]: event.target.value }))} onBlur={(event) => setValue(key, event.target.value)}/>}</label>)}</div>
+          <div className="studio-viewport"><div className="viewport-grid" /><div className="viewport-object" style={{ transform: "rotateX(58deg) rotateZ(-35deg)", background: selected.className === "MeshPart" ? "transparent" : "#7b8798" }}>{selected.className === "MeshPart" ? "MeshPart sem prévia 3D" : selected.className}</div><small>Pré-visualização aproximada · MeshPart não renderizado</small></div><div className="explorer-props">{propertyRows.map(([key, value]) => <label key={key}><span>{key}</span>{typeof value === "boolean" ? <input type="checkbox" checked={drafts[key] === undefined ? value : drafts[key] === "true"} onChange={(event) => setValue(key, String(event.target.checked))}/> : <input value={drafts[key] ?? displayValue(value)} onChange={(event) => setDrafts((old) => ({ ...old, [key]: event.target.value }))} onBlur={(event) => setValue(key, event.target.value)}/>}</label>)}</div>
         </> : <div className="info-note">Selecione um objeto no Explorer para visualizar e editar suas propriedades.</div>}
       </section>
     </div>
