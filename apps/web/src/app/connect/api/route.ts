@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { createHash, randomInt, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -8,36 +8,63 @@ const SESSION_TTL_SECONDS = 3600;
 const PAIRING_TTL_SECONDS = 300;
 const MAX_PAYLOAD_BYTES = 64 * 1024;
 
-type Session = { sessionId: string; token: string; pairingCode: string; createdAt: number; lastSeenAt: number; pluginVersion: string; placeId?: string };
+type Session = {
+  session_id: string;
+  token_hash: string;
+  created_at: string;
+  last_seen_at: string;
+  expires_at: string;
+  plugin_version: string;
+  place_id: string | null;
+};
 
 function json(data: unknown, status = 200) {
-  return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store, max-age=0" } });
+  return NextResponse.json(data, {
+    status,
+    headers: { "Cache-Control": "no-store, max-age=0" },
+  });
 }
 
-function redisConfig() {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  return url && token ? { url: url.replace(/\/$/, ""), token } : null;
+function supabaseConfig() {
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  return url && key ? { url: url.replace(/\/$/, ""), key } : null;
 }
 
-async function redis(command: string, ...args: string[]): Promise<unknown> {
-  const config = redisConfig();
-  if (!config) throw new Error("Armazenamento não configurado. Defina UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN na Vercel.");
-  const path = [command, ...args].map((part) => encodeURIComponent(part)).join("/");
-  const response = await fetch(config.url + "/" + path, { headers: { Authorization: "Bearer " + config.token }, cache: "no-store" });
-  const result = await response.json() as { result?: unknown; error?: string };
-  if (!response.ok || result.error) throw new Error(result.error || "Falha no armazenamento da sessão.");
-  return result.result;
+async function db<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const config = supabaseConfig();
+  if (!config) throw new Error("Supabase não configurado. Defina SUPABASE_URL e SUPABASE_SECRET_KEY na Vercel.");
+
+  const response = await fetch(config.url + "/rest/v1/" + path, {
+    ...init,
+    cache: "no-store",
+    headers: {
+      apikey: config.key,
+      Authorization: "Bearer " + config.key,
+      "Content-Type": "application/json",
+      ...(init.headers || {}),
+    },
+  });
+
+  const text = await response.text();
+  if (!response.ok) {
+    console.error("DevHub Connect database error:", response.status, text.slice(0, 500));
+    throw new Error("Falha ao acessar o armazenamento do DevHub.");
+  }
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+function hashToken(token: string) {
+  return createHash("sha256").update(token).digest("hex");
 }
 
 async function getSession(sessionId: string): Promise<Session | null> {
-  const raw = await redis("GET", "devhub:session:" + sessionId);
-  if (typeof raw !== "string") return null;
-  try { return JSON.parse(raw) as Session; } catch { return null; }
-}
-
-async function saveSession(session: Session) {
-  await redis("SET", "devhub:session:" + session.sessionId, JSON.stringify(session), "EX", String(SESSION_TTL_SECONDS));
+  const rows = await db<Session[]>(
+    "devhub_connect_sessions?select=*&session_id=eq." + encodeURIComponent(sessionId) + "&limit=1",
+  );
+  const session = rows[0];
+  if (!session || new Date(session.expires_at).getTime() <= Date.now()) return null;
+  return session;
 }
 
 async function authorize(body: Record<string, unknown>) {
@@ -45,79 +72,185 @@ async function authorize(body: Record<string, unknown>) {
   const token = typeof body.token === "string" ? body.token : "";
   if (!sessionId || !token) return { error: "sessionId e token são obrigatórios." } as const;
   const session = await getSession(sessionId);
-  if (!session || session.token !== token) return { error: "Sessão inválida ou expirada." } as const;
+  if (!session || session.token_hash !== hashToken(token)) {
+    return { error: "Sessão inválida ou expirada." } as const;
+  }
   return { session } as const;
 }
 
 export async function GET() {
-  const configured = Boolean(redisConfig());
-  return json({ name: "DevHub Connect API", version: 1, status: "online", storageConfigured: configured, endpoint: "/connect/api", actions: ["connect", "pair", "heartbeat", "send", "poll", "status", "disconnect"], transport: "HTTP polling" }, configured ? 200 : 503);
+  const configured = Boolean(supabaseConfig());
+  return json(
+    {
+      name: "DevHub Connect API",
+      version: 1,
+      status: "online",
+      storageConfigured: configured,
+      storage: "Supabase",
+      endpoint: "/connect/api",
+      actions: ["connect", "pair", "heartbeat", "send", "poll", "status", "disconnect"],
+      transport: "HTTP polling",
+    },
+    configured ? 200 : 503,
+  );
 }
 
 export async function POST(request: NextRequest) {
-  if (!redisConfig()) return json({ error: "Configure UPSTASH_REDIS_REST_URL e UPSTASH_REDIS_REST_TOKEN nas variáveis de ambiente da Vercel." }, 503);
+  if (!supabaseConfig()) {
+    return json({ error: "Configure SUPABASE_URL e SUPABASE_SECRET_KEY nas variáveis de ambiente da Vercel." }, 503);
+  }
+
   let body: Record<string, unknown>;
   try {
     const raw = await request.text();
-    if (new TextEncoder().encode(raw).byteLength > MAX_PAYLOAD_BYTES) return json({ error: "A mensagem excede o limite de 64 KB." }, 413);
+    if (new TextEncoder().encode(raw).byteLength > MAX_PAYLOAD_BYTES) {
+      return json({ error: "A mensagem excede o limite de 64 KB." }, 413);
+    }
     body = JSON.parse(raw) as Record<string, unknown>;
-  } catch { return json({ error: "Envie um corpo JSON válido." }, 400); }
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ error: "Envie um objeto JSON válido." }, 400);
+    }
+  } catch {
+    return json({ error: "Envie um corpo JSON válido." }, 400);
+  }
 
   try {
     if (body.action === "connect") {
       const sessionId = randomUUID();
       const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
       const pairingCode = String(randomInt(100000, 1000000));
-      const session: Session = { sessionId, token, pairingCode, createdAt: Date.now(), lastSeenAt: Date.now(), pluginVersion: typeof body.pluginVersion === "string" ? body.pluginVersion.slice(0, 40) : "unknown", placeId: typeof body.placeId === "string" ? body.placeId.slice(0, 64) : undefined };
-      await saveSession(session);
-      await redis("SET", "devhub:pair:" + pairingCode, sessionId, "EX", String(PAIRING_TTL_SECONDS));
+      const now = new Date();
+      const expiresAt = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000).toISOString();
+
+      await db("devhub_connect_sessions", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          session_id: sessionId,
+          token_hash: hashToken(token),
+          token_value: token,
+          created_at: now.toISOString(),
+          last_seen_at: now.toISOString(),
+          expires_at: expiresAt,
+          plugin_version: typeof body.pluginVersion === "string" ? body.pluginVersion.slice(0, 40) : "unknown",
+          place_id: typeof body.placeId === "string" ? body.placeId.slice(0, 64) : null,
+        }),
+      });
+
+      await db("devhub_connect_pairings", {
+        method: "POST",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          code: pairingCode,
+          session_id: sessionId,
+          expires_at: new Date(now.getTime() + PAIRING_TTL_SECONDS * 1000).toISOString(),
+        }),
+      });
+
       return json({ ok: true, sessionId, token, pairingCode, expiresIn: PAIRING_TTL_SECONDS, pollIntervalMs: 1500 });
     }
 
     if (body.action === "pair") {
       const pairingCode = typeof body.pairingCode === "string" ? body.pairingCode.replace(/\D/g, "") : "";
-      if (!/^\d{6}$/.test(pairingCode)) return json({ error: "Informe o código de pareamento de 6 dígitos." }, 400);
-      const sessionId = await redis("GET", "devhub:pair:" + pairingCode);
-      if (typeof sessionId !== "string") return json({ error: "Código inválido ou expirado. Gere outro pelo plugin." }, 404);
-      const session = await getSession(sessionId);
-      if (!session) return json({ error: "A sessão do Studio expirou. Gere um novo código." }, 404);
-      await redis("DEL", "devhub:pair:" + pairingCode);
-      return json({ ok: true, sessionId: session.sessionId, token: session.token, pluginVersion: session.pluginVersion, placeId: session.placeId || null });
+      if (!/^\d{6}$/.test(pairingCode)) {
+        return json({ error: "Informe o código de pareamento de 6 dígitos." }, 400);
+      }
+
+      const rows = await db<Array<{ session_id: string; token_value: string; plugin_version: string; place_id: string | null }>>(
+        "rpc/devhub_claim_pairing",
+        { method: "POST", body: JSON.stringify({ p_code: pairingCode }) },
+      );
+      const claimed = rows[0];
+      if (!claimed) return json({ error: "Código inválido ou expirado. Gere outro pelo plugin." }, 404);
+
+      return json({
+        ok: true,
+        sessionId: claimed.session_id,
+        token: claimed.token_value,
+        pluginVersion: claimed.plugin_version,
+        placeId: claimed.place_id,
+      });
     }
 
     if (["heartbeat", "status", "send", "poll", "disconnect"].includes(String(body.action))) {
       const auth = await authorize(body);
       if ("error" in auth) return json({ error: auth.error }, 401);
       const session = auth.session;
+
       if (body.action === "heartbeat") {
-        await saveSession({ ...session, lastSeenAt: Date.now() });
-        return json({ ok: true, sessionId: session.sessionId, serverTime: Date.now() });
+        const now = new Date();
+        await db("devhub_connect_sessions?session_id=eq." + encodeURIComponent(session.session_id), {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            last_seen_at: now.toISOString(),
+            expires_at: new Date(now.getTime() + SESSION_TTL_SECONDS * 1000).toISOString(),
+          }),
+        });
+        return json({ ok: true, sessionId: session.session_id, serverTime: Date.now() });
       }
-      if (body.action === "status") return json({ ok: true, connected: Date.now() - session.lastSeenAt < 20000, sessionId: session.sessionId, pluginVersion: session.pluginVersion, placeId: session.placeId || null, lastSeenAt: session.lastSeenAt });
+
+      if (body.action === "status") {
+        return json({
+          ok: true,
+          connected: Date.now() - new Date(session.last_seen_at).getTime() < 20000,
+          sessionId: session.session_id,
+          pluginVersion: session.plugin_version,
+          placeId: session.place_id,
+          lastSeenAt: new Date(session.last_seen_at).getTime(),
+        });
+      }
+
       if (body.action === "send") {
         const target = body.target === "plugin" || body.target === "web" ? body.target : null;
         if (!target) return json({ error: "target deve ser plugin ou web." }, 400);
         if (!("payload" in body)) return json({ error: "payload é obrigatório." }, 400);
         const messageId = randomUUID();
-        await redis("LPUSH", "devhub:queue:" + session.sessionId + ":" + target, JSON.stringify({ id: messageId, payload: body.payload, createdAt: Date.now() }));
-        await redis("LTRIM", "devhub:queue:" + session.sessionId + ":" + target, "0", "99");
-        await redis("EXPIRE", "devhub:queue:" + session.sessionId + ":" + target, String(SESSION_TTL_SECONDS));
+        await db("devhub_connect_messages", {
+          method: "POST",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({
+            id: messageId,
+            session_id: session.session_id,
+            target,
+            payload: body.payload,
+          }),
+        });
         return json({ ok: true, messageId });
       }
+
       if (body.action === "poll") {
         const target = body.target === "plugin" || body.target === "web" ? body.target : null;
         if (!target) return json({ error: "target deve ser plugin ou web." }, 400);
-        const key = "devhub:queue:" + session.sessionId + ":" + target;
-        const raw = await redis("LRANGE", key, "0", "49");
-        await redis("DEL", key);
-        const messages = Array.isArray(raw) ? raw.flatMap((entry) => { if (typeof entry !== "string") return []; try { return [JSON.parse(entry) as unknown]; } catch { return []; } }) : [];
-        return json({ ok: true, messages });
+        const messages = await db<Array<{ id: string; payload: unknown; created_at: string }>>(
+          "rpc/devhub_poll_messages",
+          {
+            method: "POST",
+            body: JSON.stringify({ p_session_id: session.session_id, p_target: target, p_limit: 50 }),
+          },
+        );
+        return json({
+          ok: true,
+          messages: messages.map((message) => ({
+            id: message.id,
+            payload: message.payload,
+            createdAt: new Date(message.created_at).getTime(),
+          })),
+        });
       }
-      await redis("DEL", "devhub:session:" + session.sessionId);
-      await redis("DEL", "devhub:queue:" + session.sessionId + ":plugin");
-      await redis("DEL", "devhub:queue:" + session.sessionId + ":web");
+
+      await db("devhub_connect_sessions?session_id=eq." + encodeURIComponent(session.session_id), {
+        method: "DELETE",
+        headers: { Prefer: "return=minimal" },
+      });
       return json({ ok: true, disconnected: true });
     }
-    return json({ error: "Ação inválida. Use connect, pair, heartbeat, status, send, poll ou disconnect." }, 400);
-  } catch (error) { return json({ error: error instanceof Error ? error.message : "Erro interno na API." }, 500); }
+
+    return json(
+      { error: "Ação inválida. Use connect, pair, heartbeat, status, send, poll ou disconnect." },
+      400,
+    );
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Erro interno na API." }, 500);
+  }
 }
