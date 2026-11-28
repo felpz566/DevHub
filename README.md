@@ -53,6 +53,17 @@ The web workspace is still evolving:
 - Live Studio operations require the DevHub Studio plugin, HTTP Requests enabled in Studio, and the plugin running in the open Place. Script source access depends on Roblox plugin permissions.
 - Framework tools and AI assistant are intentionally deferred to a later phase.
 
-## Backend status\n\n- `POST /connect/api` creates sessions, consumes one-time pairing codes, renews plugin heartbeats, and queues messages for the web/plugin clients.\n- Supabase tables are protected by RLS and accessed from the server with `SUPABASE_SECRET_KEY`.\n- Pairing attempts are limited per client IP (8 attempts per 5-minute window).\n- Browser and plugin credentials are separate; only token hashes are stored.\n- Message contracts are defined in `packages/protocol`.\n\n## License
+## Studio bridge status
+
+- `POST /connect/api` creates sessions, consumes one-time pairing codes, renews plugin heartbeats, and queues messages for the web/plugin clients.
+- After pairing, the plugin sends the DataModel snapshot in chunks.
+- `DescendantAdded`, `DescendantRemoving`, and supported property-change signals keep the browser Explorer updated incrementally.
+- The browser can create/delete basic instances and edit a restricted set of properties through the plugin. Core Roblox services cannot be deleted.
+- Script writes require explicit approval in the Studio plugin and use a base hash to detect conflicting edits.
+- Supabase tables are protected by RLS and accessed from the server with `SUPABASE_SECRET_KEY`.
+- Pairing attempts are rate-limited; browser and plugin credentials are separate and only token hashes are stored.
+- Message contracts are defined in `packages/protocol`.
+
+## License
 
 MIT
