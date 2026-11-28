@@ -79,6 +79,17 @@ details.TextWrapped = true
 details.TextXAlignment = Enum.TextXAlignment.Left
 details.Parent = root
 
+local connectButton = Instance.new("TextButton")
+connectButton.Name = "connectButton"
+connectButton.Position = UDim2.new(0, 0, 1, -78)
+connectButton.Size = UDim2.new(1, 0, 0, 34)
+connectButton.BackgroundColor3 = Color3.fromRGB(55, 105, 170)
+connectButton.TextColor3 = Color3.new(1, 1, 1)
+connectButton.Font = Enum.Font.GothamMedium
+connectButton.TextSize = 13
+connectButton.Text = "Conectar ao DevHub"
+connectButton.Parent = root
+
 local approve = Instance.new("TextButton")
 approve.Position = UDim2.new(0, 0, 1, -42)
 approve.Size = UDim2.new(0.48, -4, 0, 34)
@@ -434,10 +445,29 @@ local function connect()
     end)
 end
 
+connectButton.MouseButton1Click:Connect(function()
+    if running or sessionId then return end
+
+    connectButton.Active = false
+    connectButton.AutoButtonColor = false
+    connectButton.Text = "Conectando..."
+
+    local ok, err = pcall(connect)
+    if not ok then
+        running = false
+        sessionId = nil
+        token = nil
+        connectButton.Active = true
+        connectButton.AutoButtonColor = true
+        connectButton.Text = "Tentar novamente"
+        setStatus("Falha ao conectar")
+        details.Text = tostring(err)
+        return
+    end
+
+    connectButton.Text = "Aguardando pareamento..."
+end)
+
 openButton.Click:Connect(function()
     widget.Enabled = not widget.Enabled
-    if widget.Enabled and not sessionId then
-        local ok, err = pcall(connect)
-        if not ok then setStatus("Falha ao conectar") details.Text = tostring(err) end
-    end
 end)
