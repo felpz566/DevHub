@@ -209,11 +209,11 @@ function ExplorerPage() {
   return <div className="page-content"><Heading title="Project Explorer" subtitle="Navegue por uma hierarquia de exemplo do DataModel Roblox." action={<Pill tone="amber">Sample project</Pill>} /><div className="explorer-layout"><section className="explorer-tree"><div className="panel-head">ARQUIVOS <Search size={14} /></div><div className="tree-root"><ChevronDown size={14} /><Box size={15} /> Game</div>{tree.map((node) => <div key={node.name}><button className={"tree-row" + (selected === node.name ? " selected" : "")} onClick={() => { setSelected(node.name); setExpanded((v) => v.includes(node.name) ? v.filter((n) => n !== node.name) : [...v,node.name]); }}><span>{node.children.length ? expanded.includes(node.name) ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : null}</span><node.icon size={15} />{node.name}</button>{expanded.includes(node.name) && node.children.map((child) => <button key={child} className={"tree-row child" + (selected === child ? " selected" : "")} onClick={() => setSelected(child)}><FileCode2 size={14} />{child}</button>)}</div>)}</section><section className="explorer-details"><div className="panel-head">PROPERTIES <span>PRÉVIA SOMENTE LEITURA</span></div><div className="selected-object"><div><Box size={19} /></div><span><strong>{selected}</strong><small>Instance · Roblox DataModel</small></span></div><div className="explorer-props"><div><span>Name</span><b>{selected}</b></div><div><span>ClassName</span><b>{tree.find((n) => n.name === selected)?.name || "Instance"}</b></div><div><span>Parent</span><b>Game</b></div><div><span>Archivable</span><b>True</b></div></div><div className="info-note"><Plug size={15} /> A inspeção em tempo real estará disponível após conectar o Roblox Studio.</div></section></div></div>;
 }
 
-function ConnectPage() {
+function ConnectPage({ session, onSessionChange, connected, messages, onRequestTree }: { session: { sessionId: string; token: string } | null; onSessionChange: (value: { sessionId: string; token: string } | null) => void; connected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; onRequestTree: () => Promise<void> }) {
   const [pairingCode, setPairingCode] = useState("");
   const [connection, setConnection] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [message, setMessage] = useState("");
-  const [session, setSession] = useState<{ sessionId: string; token: string } | null>(null);
+
   const pair = async () => {
     const code = pairingCode.replace(/\D/g, "").slice(0, 6);
     if (code.length !== 6) { setMessage("Digite o código de 6 números exibido pelo plugin."); return; }
@@ -223,8 +223,8 @@ function ConnectPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível conectar.");
       setConnection("connected");
-      setSession({ sessionId: data.sessionId, token: data.token });
-      setMessage("Roblox Studio conectado. Sessão " + String(data.sessionId).slice(0, 8) + "…");
+      onSessionChange({ sessionId: data.sessionId, token: data.token });
+      setMessage("Código aceito. Verificando a conexão ativa do plugin...");
     } catch (error) {
       setConnection("error");
       setMessage(error instanceof Error ? error.message : "Falha ao conectar.");
@@ -232,15 +232,17 @@ function ConnectPage() {
   };
   return <div className="page-content"><Heading title="Connect" subtitle="Vincule o Roblox Studio ao DevHub usando o código gerado pelo plugin." />
     <section className="connection-card"><div className="connection-icon"><Plug size={27} /></div>
-      <Pill tone={connection === "connected" ? "green" : "amber"}>{connection === "connected" ? "● Conectado" : connection === "connecting" ? "● Conectando..." : "● Aguardando conexão"}</Pill>
-      <h2>{connection === "connected" ? "Studio conectado" : "Conectar ao Roblox Studio"}</h2>
+      <Pill tone={connected ? "green" : connection === "error" ? "red" : "amber"}>{connected ? "● Conectado" : connection === "connecting" ? "● Pareando..." : session ? "● Aguardando plugin" : "● Aguardando conexão"}</Pill>
+      <h2>{connected ? "Studio conectado" : session ? "Aguardando o Studio" : "Conectar ao Roblox Studio"}</h2>
       <p>Abra o Roblox Studio, inicie o plugin DevHub e informe aqui o código de pareamento de 6 dígitos exibido pelo plugin.</p>
       <div className="pairing-form"><label htmlFor="pairing-code">Código de pareamento</label>
         <div><input id="pairing-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="000000" value={pairingCode} onChange={(event) => setPairingCode(event.target.value.replace(/\D/g, "").slice(0, 6))} />
           <button className="btn primary" onClick={pair} disabled={connection === "connecting"}>{connection === "connecting" ? "Conectando..." : "Vincular Studio"}</button></div>
         {message && <small className={connection === "error" ? "pairing-error" : "pairing-message"}>{message}</small>}
       </div>
-      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connection === "connected" ? "online" : "offline"}>{connection === "connected" ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
+      {session && <div className="studio-live-actions"><button className="btn secondary small" onClick={onRequestTree} disabled={!connected}>Ler árvore do jogo</button><button className="btn quiet small" onClick={() => onSessionChange(null)}>Desconectar</button></div>}
+      {messages.length > 0 && <div className="studio-live-log"><b>Atividade recente</b>{messages.slice(-3).reverse().map((entry) => <div key={entry.id}>{String((entry.payload as { type?: string })?.type || "Mensagem recebida")}</div>)}</div>}
+      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connected ? "online" : "offline"}>{connected ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
     </section>
     <div className="section-heading"><div><h3>Como conectar</h3><p>Siga estas etapas no Roblox Studio.</p></div></div>
     <div className="steps-grid">{[{n:"01",icon:Download,title:"Instale o plugin",desc:"Instale o plugin DevHub no Roblox Studio."},{n:"02",icon:Monitor,title:"Abra sua experiência",desc:"Abra o projeto em que deseja trabalhar e inicie o plugin."},{n:"03",icon:Radio,title:"Informe o código",desc:"Digite aqui o código de 6 dígitos mostrado pelo plugin."}].map((step) => <div className="step-card" key={step.n}><span>{step.n}</span><div><step.icon size={18} /></div><h4>{step.title}</h4><p>{step.desc}</p></div>)}</div>
@@ -257,8 +259,41 @@ function SettingsPage() {
 
 export default function DevHubApp() {
   const [page, setPage] = usePersistentState<Page>("devhub:active-page", "Overview");
+  const [studioSession, setStudioSession] = usePersistentState<{ sessionId: string; token: string } | null>("devhub:studio-session", null);
+  const [studioConnected, setStudioConnected] = useState(false);
+  const [studioMessages, setStudioMessages] = useState<Array<{ id: string; payload: unknown; createdAt: number }>>([]);
+  useEffect(() => {
+    if (!studioSession) { setStudioConnected(false); setStudioMessages([]); return; }
+    let active = true;
+    const poll = async () => {
+      try {
+        const base = { sessionId: studioSession.sessionId, token: studioSession.token, actor: "web" };
+        const statusResponse = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "status", ...base }), cache: "no-store" });
+        const statusData = await statusResponse.json();
+        if (active) setStudioConnected(Boolean(statusResponse.ok && statusData.connected));
+        const messagesResponse = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "poll", ...base, target: "web" }), cache: "no-store" });
+        const messagesData = await messagesResponse.json();
+        if (active && messagesResponse.ok && Array.isArray(messagesData.messages) && messagesData.messages.length) {
+          setStudioMessages((current) => [...current, ...messagesData.messages].slice(-30));
+        }
+      } catch {
+        if (active) setStudioConnected(false);
+      }
+    };
+    void poll();
+    const timer = window.setInterval(poll, 1800);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [studioSession]);
+  const sendStudioCommand = async (payload: unknown) => {
+    if (!studioSession) return;
+    const response = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", actor: "web", target: "plugin", sessionId: studioSession.sessionId, token: studioSession.token, payload }), cache: "no-store" });
+    if (!response.ok) throw new Error((await response.json()).error || "Falha ao enviar comando.");
+  };
+  const requestStudioTree = async () => {
+    await sendStudioCommand({ type: "tree:get", requestId: crypto.randomUUID(), maxNodes: 100 });
+  };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage /> : page === "Connect" ? <ConnectPage /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
