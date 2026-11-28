@@ -16,6 +16,8 @@ local nextObjectId = 0
 local propertyConnections = setmetatable({}, { __mode = "k" })
 local watched = setmetatable({}, { __mode = "k" })
 local initialSnapshotSent = false
+local snapshotInProgress = false
+local pendingSyncEvents = {}
 local watchInstance
 
 local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 380, 270, 320, 210)
@@ -190,6 +192,7 @@ local function snapshotNode(instance)
 end
 
 local function sendTree()
+    snapshotInProgress = true
     local all = game:GetDescendants()
     local chunk = {}
     local chunkIndex = 0
@@ -209,6 +212,9 @@ local function sendTree()
         postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex + 1, nodes = {}, done = true })
     end
     initialSnapshotSent = true
+    snapshotInProgress = false
+    for _, event in ipairs(pendingSyncEvents) do postMessage("web", event) end
+    table.clear(pendingSyncEvents)
     details.Text = "Explorer sincronizado · " .. tostring(#all) .. " objetos."
 end
 
@@ -216,7 +222,8 @@ local function sendProperty(instance, property)
     if not sessionId or not objectIds[instance] then return end
     local value = propertyValue(instance, property)
     if value == nil then return end
-    postMessage("web", { type = "property:changed", objectId = objectId(instance), property = property, value = value })
+    local event = { type = "property:changed", objectId = objectId(instance), property = property, value = value }
+    if snapshotInProgress then table.insert(pendingSyncEvents, event) else postMessage("web", event) end
 end
 
 local watchedProperties = { "Name", "Position", "Size", "Orientation", "Color", "Material", "Transparency", "Reflectance", "Anchored", "CanCollide", "Visible", "Text", "BackgroundColor3", "TextColor3", "Disabled" }
@@ -253,17 +260,21 @@ local function sendRemoved(instance)
 end
 
 game.DescendantAdded:Connect(function(instance)
-    if initialSnapshotSent then
-        task.defer(function()
-            if instance.Parent then sendAdded(instance) end
-        end)
+    if snapshotInProgress then
+        watchInstance(instance)
+        table.insert(pendingSyncEvents, { type = "instance:added", node = snapshotNode(instance) })
+    elseif initialSnapshotSent then
+        task.defer(function() if instance.Parent then sendAdded(instance) end end)
     else
         watchInstance(instance)
     end
 end)
 
 game.DescendantRemoving:Connect(function(instance)
-    if initialSnapshotSent then sendRemoved(instance) end
+    if snapshotInProgress then
+        local id = objectIds[instance]
+        if id then table.insert(pendingSyncEvents, { type = "instance:removed", objectId = id }) end
+    elseif initialSnapshotSent then sendRemoved(instance) end
 end)
 
 local function resolvePath(path)
@@ -336,7 +347,7 @@ local function handleCommand(payload)
 
     if payload.type == "instance:delete" then
         local target = objectsById[tostring(payload.objectId)]
-        if not target or target == game then respondError(payload.requestId, "Objeto não encontrado.") return end
+        if not target or target == game or target.Parent == game then respondError(payload.requestId, "Serviços principais não podem ser excluídos pelo DevHub.") return end
         target:Destroy()
         postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
         return
