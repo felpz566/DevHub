@@ -141,6 +141,7 @@ function ConnectPage() {
   const [pairingCode, setPairingCode] = useState("");
   const [connection, setConnection] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [session, setSession] = useState<{ sessionId: string; token: string } | null>(null);
   const pair = async () => {
     const code = pairingCode.replace(/\D/g, "").slice(0, 6);
     if (code.length !== 6) { setMessage("Digite o código de 6 números exibido pelo plugin."); return; }
@@ -150,6 +151,7 @@ function ConnectPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Não foi possível conectar.");
       setConnection("connected");
+      setSession({ sessionId: data.sessionId, token: data.token });
       setMessage("Roblox Studio conectado. Sessão " + String(data.sessionId).slice(0, 8) + "…");
     } catch (error) {
       setConnection("error");
@@ -166,7 +168,7 @@ function ConnectPage() {
           <button className="btn primary" onClick={pair} disabled={connection === "connecting"}>{connection === "connecting" ? "Conectando..." : "Vincular Studio"}</button></div>
         {message && <small className={connection === "error" ? "pairing-error" : "pairing-message"}>{message}</small>}
       </div>
-      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connection === "connected" ? "online" : "offline"}>{connection === "connected" ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{connection === "connected" ? "Vinculada" : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
+      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connection === "connected" ? "online" : "offline"}>{connection === "connected" ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
     </section>
     <div className="section-heading"><div><h3>Como conectar</h3><p>Siga estas etapas no Roblox Studio.</p></div></div>
     <div className="steps-grid">{[{n:"01",icon:Download,title:"Instale o plugin",desc:"Instale o plugin DevHub no Roblox Studio."},{n:"02",icon:Monitor,title:"Abra sua experiência",desc:"Abra o projeto em que deseja trabalhar e inicie o plugin."},{n:"03",icon:Radio,title:"Informe o código",desc:"Digite aqui o código de 6 dígitos mostrado pelo plugin."}].map((step) => <div className="step-card" key={step.n}><span>{step.n}</span><div><step.icon size={18} /></div><h4>{step.title}</h4><p>{step.desc}</p></div>)}</div>
