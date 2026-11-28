@@ -6,7 +6,7 @@ DevHub is a web-based toolkit designed to work alongside Roblox Studio through a
 
 ## Frontend preview
 
-The web app includes a Supabase-backed pairing API, protected session tokens, an HTTP message queue, and browser-local project persistence. The Studio plugin and end-to-end command execution are still being implemented.
+The web app includes a Supabase-backed pairing API, protected session tokens, an HTTP message queue, and browser-local project persistence. The Studio plugin provides one-time code pairing, a live Explorer snapshot, incremental instance/property events, and guarded commands for basic instance and script operations.
 
 ### Workspace tools
 
@@ -15,7 +15,7 @@ The web app includes a Supabase-backed pairing API, protected session tokens, an
 - **UI Designer:** visual canvas with Frames, TextLabels, TextButtons, ImageLabels, toggles, and sliders; select elements and edit their names, text, size, position, color, and visibility.
 - **UI Animator:** animation preview, timeline, keyframes, easing selection, and duration controls.
 - **Components:** interactive previews for toggles, sliders, progress bars, notifications, cards, and buttons.
-- **Project Explorer:** sample Roblox DataModel hierarchy and read-only property preview.
+- **Project Explorer:** live Roblox DataModel hierarchy, search, instance creation/deletion, editable supported properties, and a lightweight viewport preview. MeshPart remains visible and editable but is intentionally not rendered in the viewport.
 - **Connect:** connection status and setup instructions. The Studio plugin will initiate the connection from inside Roblox Studio.
 - **Settings:** local editor and workspace preferences.
 
@@ -47,10 +47,10 @@ The web app runs at [http://localhost:3000](http://localhost:3000).
 
 ## Current limitations
 
-The frontend is currently a prototype:
+The web workspace is still evolving:
 - Editor contents, UI elements, animation keyframes, and workspace preferences persist in the current browser using localStorage; cloud project sync is not implemented yet.
-- The Project Explorer uses sample data.
-- Connect uses the Supabase API for one-time pairing and authenticated sessions. A compatible Studio plugin is still required for live tree/script operations.
+- The viewport is an approximate browser-side preview, not the Roblox rendering engine. MeshPart geometry, Terrain, CSG and complex assets are not rendered.
+- Live Studio operations require the DevHub Studio plugin, HTTP Requests enabled in Studio, and the plugin running in the open Place. Script source access depends on Roblox plugin permissions.
 - Framework tools and AI assistant are intentionally deferred to a later phase.
 
 ## Backend status\n\n- `POST /connect/api` creates sessions, consumes one-time pairing codes, renews plugin heartbeats, and queues messages for the web/plugin clients.\n- Supabase tables are protected by RLS and accessed from the server with `SUPABASE_SECRET_KEY`.\n- Pairing attempts are limited per client IP (8 attempts per 5-minute window).\n- Browser and plugin credentials are separate; only token hashes are stored.\n- Message contracts are defined in `packages/protocol`.\n\n## License
