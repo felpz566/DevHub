@@ -163,11 +163,11 @@ export async function POST(request: NextRequest) {
 
       const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
       const clientIp = forwarded || request.headers.get("x-real-ip") || "unknown";
-      const rateRows = await db<boolean[]>(
+      const rateAllowed = await db<boolean>(
         "rpc/devhub_check_pair_rate_limit",
         { method: "POST", body: JSON.stringify({ p_ip_hash: hashToken(clientIp) }) },
       );
-      if (rateRows[0] !== true) {
+      if (rateAllowed !== true) {
         return NextResponse.json({ error: "Muitas tentativas. Aguarde cinco minutos antes de tentar novamente." }, {
           status: 429,
           headers: { "Cache-Control": "no-store, max-age=0", "Retry-After": "300" },
