@@ -6,7 +6,7 @@ DevHub is a web-based toolkit designed to work alongside Roblox Studio through a
 
 ## Frontend preview
 
-The first interactive frontend is now in place. It currently runs with local demo state and sample project data; no backend or live Studio connection is wired yet.
+The web app includes a Supabase-backed pairing API, protected session tokens, an HTTP message queue, and browser-local project persistence. The Studio plugin and end-to-end command execution are still being implemented.
 
 ### Workspace tools
 
@@ -48,11 +48,11 @@ The web app runs at [http://localhost:3000](http://localhost:3000).
 ## Current limitations
 
 The frontend is currently a prototype:
-- UI edits, animation keyframes, settings, and code changes live in browser state only.
+- Editor contents, UI elements, animation keyframes, and workspace preferences persist in the current browser using localStorage; cloud project sync is not implemented yet.
 - The Project Explorer uses sample data.
-- The Connect page displays a disconnected placeholder until the plugin/API handshake is implemented.
+- Connect uses the Supabase API for one-time pairing and authenticated sessions. A compatible Studio plugin is still required for live tree/script operations.
 - Framework tools and AI assistant are intentionally deferred to a later phase.
 
-## License
+## Backend status\n\n- `POST /connect/api` creates sessions, consumes one-time pairing codes, renews plugin heartbeats, and queues messages for the web/plugin clients.\n- Supabase tables are protected by RLS and accessed from the server with `SUPABASE_SECRET_KEY`.\n- Pairing attempts are limited per client IP (8 attempts per 5-minute window).\n- Browser and plugin credentials are separate; only token hashes are stored.\n- Message contracts are defined in `packages/protocol`.\n\n## License
 
 MIT
