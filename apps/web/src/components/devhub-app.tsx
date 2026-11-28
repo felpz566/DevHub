@@ -52,7 +52,6 @@ function Overview({ go }: { go: (p: Page) => void }) {
     <div className="connect-banner"><div className="banner-icon"><Plug size={21} /></div><div><h3>Ready to bring Studio into the loop?</h3><p>Start the DevHub plugin in Roblox Studio to establish your connection.</p></div><button className="btn secondary" onClick={() => go("Connect")}>View connection <ChevronRight size={15} /></button></div>
   </div>;
 }
-function Layers3Icon(props: React.ComponentProps<typeof Box>) { return <Box {...props} />; }
 
 function CodePage() {
   const [code, setCode] = useState(starterCode);
