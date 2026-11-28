@@ -116,3 +116,18 @@
 .main-area .editor-layout,
 .main-area .designer-layout { border-radius:8px; }
 .main-area .search-box { border-radius:6px; }
+
+
+/* Live Roblox Studio Explorer */
+.studio-viewport{position:relative;display:flex;min-height:150px;align-items:center;justify-content:center;overflow:hidden;margin:12px 0;padding:12px;border:1px solid #303743;border-radius:8px;background:#11151b;perspective:700px}
+.studio-viewport .viewport-grid{position:absolute;inset:0;opacity:.35;background-image:linear-gradient(#303946 1px,transparent 1px),linear-gradient(90deg,#303946 1px,transparent 1px);background-size:22px 22px;transform:rotateX(58deg) scale(1.4);transform-origin:center}
+.studio-viewport .viewport-object{position:relative;display:grid;place-items:center;width:78px;height:78px;border:1px solid #c4cedb66;border-radius:4px;color:#f5f7fa;font-size:10px;box-shadow:14px 16px 0 #0005;transform-style:preserve-3d}
+.studio-viewport>small{position:absolute;bottom:7px;left:9px;color:#8994a3;font-size:9px}
+.explorer-details .explorer-props label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #252c35;font-size:11px}
+.explorer-details .explorer-props input:not([type=checkbox]){width:62%;min-width:0;padding:6px 8px;border:1px solid #343d49;border-radius:5px;background:#171c23;color:#e7ebf0;font:11px ui-monospace,monospace}
+.explorer-details .explorer-props input[type=checkbox]{accent-color:#8b9bb0}
+.explorer-tree .search-box{display:flex;margin:8px;padding:0 9px;align-items:center;gap:7px}
+.explorer-tree .search-box input{min-width:0;width:100%;background:transparent;color:inherit;border:0;outline:0;padding:8px 0}
+.explorer-tree .tree-row{display:flex;align-items:center;gap:7px;width:100%;text-align:left}
+.explorer-tree .tree-row small{margin-left:auto;color:#778292;font-size:9px}
+.explorer-details .btn.danger{margin-top:12px;border-color:#75474b;color:#e6a8aa}
