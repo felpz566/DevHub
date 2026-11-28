@@ -338,7 +338,7 @@ export default function DevHubApp() {
       if (payload.type === "tree:chunk" && Array.isArray(payload.nodes)) {
         const incoming = payload.nodes as StudioNode[];
         setStudioNodes((current) => {
-          const merged = new Map<string, StudioNode>(current.map((node) => [node.id, node]));
+          const merged = new Map<string, StudioNode>(current.map((node) => [node.id, node] as const));
           for (const node of incoming) merged.set(node.id, { ...merged.get(node.id), ...node });
           return [...merged.values()];
         });
