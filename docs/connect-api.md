@@ -2,20 +2,20 @@
 
 Endpoint único: `POST /connect/api`
 
-A API usa HTTP polling, adequado às funções serverless da Vercel. Ela não mantém uma conexão WebSocket aberta. O plugin e o site trocam mensagens por filas no Redis.
+A API usa HTTP polling, adequado às funções serverless da Vercel. O plugin e o site trocam mensagens por filas no PostgreSQL do Supabase.
 
 ## Configuração
 
-Crie um banco Redis no [Upstash](https://console.upstash.com/redis) e configure estas variáveis no projeto da Vercel:
+No projeto Vercel `robloxdev-hub`, configure:
 
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
+- `SUPABASE_URL=https://zyidptydykapbkingomf.supabase.co`
+- `SUPABASE_SECRET_KEY`: chave secreta do projeto Supabase (formato atual `sb_secret_...`). Pode ser usada a chave legada `service_role` com o nome `SUPABASE_SERVICE_ROLE_KEY`.
 
-Nunca coloque esses valores no navegador ou no plugin Roblox.
+A chave secreta deve existir somente no servidor da Vercel. Nunca use prefixo `NEXT_PUBLIC_`, não coloque essa chave no navegador, no repositório ou no plugin Roblox. A chave pública publishable não substitui a chave secreta nesta rota.
 
 ## Verificação
 
-`GET /connect/api` retorna versão, estado e se o Redis está configurado. Sem Redis, responde HTTP 503.
+`GET /connect/api` retorna versão, estado e se o Supabase está configurado. Sem as variáveis necessárias, responde HTTP 503.
 
 ## Ações
 
@@ -42,7 +42,7 @@ Retorna `sessionId`, `token` e um `pairingCode` de seis dígitos. O código expi
 }
 ```
 
-Retorna o `sessionId` e o mesmo `token` para a página web. Trate o token como uma credencial secreta.
+Retorna `sessionId`, `token`, versão do plugin e PlaceId. O código é consumido atomicamente e não pode ser reutilizado.
 
 ### 3. Manter sessão ativa
 
@@ -54,7 +54,7 @@ Retorna o `sessionId` e o mesmo `token` para a página web. Trate o token como u
 }
 ```
 
-O plugin deve enviar um heartbeat aproximadamente a cada 10 segundos.
+O plugin deve enviar um heartbeat aproximadamente a cada 10 segundos. Cada heartbeat renova a expiração da sessão por uma hora.
 
 ### 4. Enviar uma mensagem
 
@@ -83,7 +83,7 @@ Use `target: "plugin"` para entregar uma mensagem ao plugin ou `target: "web"` p
 }
 ```
 
-O destino busca suas mensagens pendentes. Faça polling a cada 1–2 segundos e processe cada mensagem uma única vez.
+O destino busca até 50 mensagens pendentes. O consumo é atômico para evitar que duas consultas entreguem a mesma mensagem.
 
 ### 6. Consultar estado e encerrar
 
@@ -92,10 +92,12 @@ Use `action: "status"` para consultar a sessão e `action: "disconnect"` para en
 ## Limites e segurança
 
 - Corpo máximo: 64 KB.
-- Sessões expiram após uma hora sem renovação.
+- Sessões expiram após uma hora sem heartbeat.
 - Código de pareamento expira em cinco minutos e é de uso único.
-- Tokens de sessão são gerados com o gerador criptográfico do Node.
-- Mensagens ficam em filas temporárias no Redis.
+- Tokens são gerados com o gerador criptográfico do Node; o hash é usado na autorização.
+- O token original fica armazenado apenas no banco protegido para ser entregue no pareamento ao navegador. A tabela não concede acesso às roles públicas.
+- Tabelas com RLS habilitado e sem permissões para `anon` e `authenticated`; acesso administrativo somente pela chave secreta no servidor.
+- Mensagens são removidas atomicamente ao serem consumidas.
 - Valide o campo `type` e os dados de cada comando no plugin antes de executar qualquer ação no Studio.
 - Não execute código Luau arbitrário recebido pela rede. Prefira comandos estruturados e uma lista explícita de operações permitidas.
 
