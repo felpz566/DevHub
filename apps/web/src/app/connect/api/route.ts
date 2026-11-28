@@ -1,3 +1,4 @@
+import { randomInt, randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
 export const runtime = "nodejs";
@@ -64,9 +65,9 @@ export async function POST(request: NextRequest) {
 
   try {
     if (body.action === "connect") {
-      const sessionId = crypto.randomUUID();
-      const token = crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "");
-      const pairingCode = String(Math.floor(100000 + Math.random() * 900000));
+      const sessionId = randomUUID();
+      const token = randomUUID().replace(/-/g, "") + randomUUID().replace(/-/g, "");
+      const pairingCode = String(randomInt(100000, 1000000));
       const session: Session = { sessionId, token, pairingCode, createdAt: Date.now(), lastSeenAt: Date.now(), pluginVersion: typeof body.pluginVersion === "string" ? body.pluginVersion.slice(0, 40) : "unknown", placeId: typeof body.placeId === "string" ? body.placeId.slice(0, 64) : undefined };
       await saveSession(session);
       await redis("SET", "devhub:pair:" + pairingCode, sessionId, "EX", String(PAIRING_TTL_SECONDS));
@@ -97,7 +98,7 @@ export async function POST(request: NextRequest) {
         const target = body.target === "plugin" || body.target === "web" ? body.target : null;
         if (!target) return json({ error: "target deve ser plugin ou web." }, 400);
         if (!("payload" in body)) return json({ error: "payload é obrigatório." }, 400);
-        const messageId = crypto.randomUUID();
+        const messageId = randomUUID();
         await redis("LPUSH", "devhub:queue:" + session.sessionId + ":" + target, JSON.stringify({ id: messageId, payload: body.payload, createdAt: Date.now() }));
         await redis("LTRIM", "devhub:queue:" + session.sessionId + ":" + target, "0", "99");
         await redis("EXPIRE", "devhub:queue:" + session.sessionId + ":" + target, String(SESSION_TTL_SECONDS));
