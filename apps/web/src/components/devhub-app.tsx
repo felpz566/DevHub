@@ -1,6 +1,7 @@
 "use client";
 
 import Editor, { type BeforeMount } from "@monaco-editor/react";
+import StudioExplorer, { type StudioNode } from "./studio-explorer";
 import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
@@ -248,11 +249,8 @@ function ComponentsPage() {
   </div></div>;
 }
 
-function ExplorerPage() {
-  const [expanded, setExpanded] = usePersistentState("devhub:explorer-expanded", ["Workspace","ReplicatedStorage","StarterGui"]);
-  const [selected, setSelected] = usePersistentState("devhub:explorer-selected", "Workspace");
-  const tree = [{ name:"Workspace", icon:Box, children:["Camera","Terrain","Baseplate"] },{ name:"Players",icon:Blocks,children:[] },{ name:"Lighting",icon:Palette,children:["Atmosphere"] },{ name:"ReplicatedStorage",icon:Folder,children:["Remotes","Modules"] },{ name:"ServerScriptService",icon:Terminal,children:["ServerScript"] },{ name:"StarterGui",icon:LayoutTemplate,children:["ScreenGui","MainMenu"] },{ name:"StarterPlayer",icon:Monitor,children:["StarterPlayerScripts"] }];
-  return <div className="page-content"><Heading title="Project Explorer" subtitle="Navegue por uma hierarquia de exemplo do DataModel Roblox." action={<Pill tone="amber">Sample project</Pill>} /><div className="explorer-layout"><section className="explorer-tree"><div className="panel-head">ARQUIVOS <Search size={14} /></div><div className="tree-root"><ChevronDown size={14} /><Box size={15} /> Game</div>{tree.map((node) => <div key={node.name}><button className={"tree-row" + (selected === node.name ? " selected" : "")} onClick={() => { setSelected(node.name); setExpanded((v) => v.includes(node.name) ? v.filter((n) => n !== node.name) : [...v,node.name]); }}><span>{node.children.length ? expanded.includes(node.name) ? <ChevronDown size={13} /> : <ChevronRight size={13} /> : null}</span><node.icon size={15} />{node.name}</button>{expanded.includes(node.name) && node.children.map((child) => <button key={child} className={"tree-row child" + (selected === child ? " selected" : "")} onClick={() => setSelected(child)}><FileCode2 size={14} />{child}</button>)}</div>)}</section><section className="explorer-details"><div className="panel-head">PROPERTIES <span>PRÉVIA SOMENTE LEITURA</span></div><div className="selected-object"><div><Box size={19} /></div><span><strong>{selected}</strong><small>Instance · Roblox DataModel</small></span></div><div className="explorer-props"><div><span>Name</span><b>{selected}</b></div><div><span>ClassName</span><b>{tree.find((n) => n.name === selected)?.name || "Instance"}</b></div><div><span>Parent</span><b>Game</b></div><div><span>Archivable</span><b>True</b></div></div><div className="info-note"><Plug size={15} /> A inspeção em tempo real estará disponível após conectar o Roblox Studio.</div></section></div></div>;
+function ExplorerPage({ nodes, connected, onRefresh, onSetProperty }: { nodes: StudioNode[]; connected: boolean; onRefresh: () => Promise<void>; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void> }) {
+  return <StudioExplorer nodes={nodes} connected={connected} onRefresh={() => void onRefresh()} onSetProperty={onSetProperty} />;
 }
 
 function ConnectPage({ session, onSessionChange, connected, messages, onRequestTree, onDisconnect }: { session: { sessionId: string; token: string } | null; onSessionChange: (value: { sessionId: string; token: string } | null) => void; connected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; onRequestTree: () => Promise<void>; onDisconnect: () => Promise<void> }) {
@@ -308,6 +306,7 @@ export default function DevHubApp() {
   const [studioSession, setStudioSession] = usePersistentState<{ sessionId: string; token: string } | null>("devhub:studio-session", null);
   const [studioConnected, setStudioConnected] = useState(false);
   const [studioMessages, setStudioMessages] = useState<Array<{ id: string; payload: unknown; createdAt: number }>>([]);
+  const [studioNodes, setStudioNodes] = useState<StudioNode[]>([]);
   useEffect(() => {
     if (!studioSession) { setStudioConnected(false); setStudioMessages([]); return; }
     let active = true;
@@ -330,13 +329,47 @@ export default function DevHubApp() {
     const timer = window.setInterval(poll, 1800);
     return () => { active = false; window.clearInterval(timer); };
   }, [studioSession]);
+  useEffect(() => {
+    for (const entry of studioMessages) {
+      const payload = entry.payload as Record<string, unknown>;
+      if (payload.type === "tree:chunk" && Array.isArray(payload.nodes)) {
+        const incoming = payload.nodes as StudioNode[];
+        setStudioNodes((current) => {
+          const merged = new Map(current.map((node) => [node.id, node]));
+          for (const node of incoming) merged.set(node.id, { ...merged.get(node.id), ...node });
+          return [...merged.values()];
+        });
+      } else if (payload.type === "instance:added" && payload.node && typeof payload.node === "object") {
+        const node = payload.node as StudioNode;
+        setStudioNodes((current) => [...current.filter((item) => item.id !== node.id), node]);
+      } else if (payload.type === "instance:removed" && typeof payload.objectId === "string") {
+        setStudioNodes((current) => {
+          const removed = new Set([payload.objectId as string]);
+          let changed = true;
+          while (changed) {
+            changed = false;
+            for (const node of current) if (node.parentId && removed.has(node.parentId) && !removed.has(node.id)) { removed.add(node.id); changed = true; }
+          }
+          return current.filter((node) => !removed.has(node.id));
+        });
+      } else if (payload.type === "property:changed" && typeof payload.objectId === "string" && typeof payload.property === "string") {
+        setStudioNodes((current) => current.map((node) => node.id === payload.objectId
+          ? { ...node, name: payload.property === "Name" ? String(payload.value) : node.name, properties: { ...(node.properties || {}), [payload.property as string]: payload.value } }
+          : node));
+      }
+    }
+  }, [studioMessages]);
   const sendStudioCommand = async (payload: unknown) => {
     if (!studioSession) return;
     const response = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", actor: "web", target: "plugin", sessionId: studioSession.sessionId, token: studioSession.token, payload }), cache: "no-store" });
     if (!response.ok) throw new Error((await response.json()).error || "Falha ao enviar comando.");
   };
   const requestStudioTree = async () => {
+    setStudioNodes([]);
     await sendStudioCommand({ type: "tree:get", requestId: crypto.randomUUID(), maxNodes: 100 });
+  };
+  const setStudioProperty = async (objectId: string, property: string, value: unknown) => {
+    await sendStudioCommand({ type: "property:set", requestId: crypto.randomUUID(), objectId, property, value });
   };
   const disconnectStudio = async () => {
     if (!studioSession) return;
@@ -350,6 +383,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
