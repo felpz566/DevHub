@@ -319,7 +319,7 @@ export default function DevHubApp() {
         const messagesResponse = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "poll", ...base, target: "web" }), cache: "no-store" });
         const messagesData = await messagesResponse.json();
         if (active && messagesResponse.ok && Array.isArray(messagesData.messages) && messagesData.messages.length) {
-          setStudioMessages((current) => [...current, ...messagesData.messages].slice(-30));
+          setStudioMessages((current) => [...current, ...messagesData.messages].slice(-500));
         }
       } catch {
         if (active) setStudioConnected(false);
