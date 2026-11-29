@@ -120,7 +120,7 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
     if (!pendingCreateId) return;
     const result = messages.find((entry) => (entry.payload as { requestId?: string })?.requestId === pendingCreateId);
     if (!result) return;
-    const payload = result.payload as { type?: string; objectId?: string; name?: string; source?: string; hash?: string; error?: string };
+    const payload = result.payload as { type?: string; objectId?: string; name?: string; source?: string; hash?: string; error?: string; ok?: boolean };
     if (payload.type === "script:create:result" && payload.objectId && payload.hash) {
       const createdName = payload.name || "NovoScript";
       setFile(createdName);
