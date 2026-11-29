@@ -84,6 +84,7 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
   const [baseHash, setBaseHash] = usePersistentState<string | null>("devhub:studio-script-base-hash", null);
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
   const [pendingWriteId, setPendingWriteId] = useState<string | null>(null);
+  const [pendingCreateId, setPendingCreateId] = useState<string | null>(null);
   const [studioMessage, setStudioMessage] = useState("");
   const [activeStudioObjectId, setActiveStudioObjectId] = useState<string | null>(null);
   useEffect(() => {
@@ -114,6 +115,25 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
     }
     setPendingWriteId(null);
   }, [messages, pendingWriteId, setBaseHash]);
+
+  useEffect(() => {
+    if (!pendingCreateId) return;
+    const result = messages.find((entry) => (entry.payload as { requestId?: string })?.requestId === pendingCreateId);
+    if (!result) return;
+    const payload = result.payload as { type?: string; objectId?: string; name?: string; source?: string; hash?: string; error?: string };
+    if (payload.type === "script:create:result" && payload.objectId && payload.hash) {
+      const createdName = payload.name || "NovoScript";
+      setFile(createdName);
+      setCodeByFile((current) => ({ ...current, [createdName]: payload.source || "" }));
+      setActiveStudioObjectId(payload.objectId);
+      setBaseHash(payload.hash);
+      setSaved(true);
+      setStudioMessage("Script criado no Roblox Studio e aberto no editor.");
+    } else if (payload.type === "command:result" && payload.error) {
+      setStudioMessage(payload.error);
+    }
+    setPendingCreateId(null);
+  }, [messages, pendingCreateId, setFile, setCodeByFile, setBaseHash, setSaved]);
 
   const readFromStudio = async (objectId?: string) => {
     const requestId = crypto.randomUUID();
@@ -149,7 +169,12 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
   const copyCode = async () => { try { await navigator.clipboard.writeText(code); setPanel("Output"); } catch { setPanel("Problems"); } };
   return <div className="page-content">
     <Heading title="Code Editor" subtitle="Um espaço prático para escrever scripts Luau." action={<><Pill tone="purple">● Luau</Pill>{studioConnected && <><button className="btn secondary small" onClick={() => void readFromStudio()}>Ler do Studio</button><button className="btn secondary small" onClick={writeToStudio} disabled={!baseHash}>Enviar ao Studio</button></>}<button className="btn secondary small" onClick={copyCode}><Copy size={14} /> Copiar código</button></>} />
-    <div className="editor-layout"><aside className="file-explorer"><CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} /><div className="panel-head">ARQUIVOS LOCAIS</div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Arquivos locais</div></aside>
+    <div className="editor-layout"><aside className="file-explorer"><CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} onCreateObject={async (parentId, className, name) => {
+      const requestId = crypto.randomUUID();
+      if (className === "Script" || className === "LocalScript" || className === "ModuleScript") setPendingCreateId(requestId);
+      await sendCommand({ type: "instance:create", requestId, parentId, className, name, source: "" });
+      setStudioMessage(className.includes("Script") ? "Criando script no Roblox Studio..." : "Criando objeto no Roblox Studio...");
+    }} /><div className="panel-head">ARQUIVOS LOCAIS</div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Arquivos locais</div></aside>
     <section className="code-window"><div className="editor-tabs"><div className="editor-tab"><FileCode2 size={14} /> {file}.luau {!saved && <i />}</div><div className="editor-actions"><span>Luau</span><button className="icon-btn" onClick={() => setSaved(true)} title="Save"><Save size={15} /></button><button className="icon-btn"><MoreHorizontal size={16} /></button></div></div><div className="monaco-area"><Editor height="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCodeByFile((current) => ({ ...current, [file]: v || "" })); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: false }, padding: { top: 18 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "on", suggestOnTriggerCharacters: true, quickSuggestions: true, bracketPairColorization: { enabled: true }, smoothScrolling: true }} /></div><div className="bottom-panel"><div className="bottom-tabs">{["Output","Problems","Terminal"].map((v) => <button key={v} className={panel === v ? "active" : ""} onClick={() => setPanel(v)}>{v}</button>)}</div><div className="bottom-message">{studioMessage || (panel === "Output" ? <>Ambiente Luau pronto.<br /><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "O terminal estará disponível em uma próxima atualização.")}</div></div><div className="editor-status"><span><GitBranch size={12} /> main</span><span>Ln 1, Col 1</span><span>UTF-8</span><span>Espaços: 4</span><span className="status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div></section></div>
   </div>;
 }
