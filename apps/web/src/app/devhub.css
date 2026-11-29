@@ -177,3 +177,22 @@
 .toolbox-creator-status>span{display:inline-flex;align-items:center;gap:4px;font-size:9px}
 .toolbox-original,.toolbox-verified{color:#a9c7b3}
 .toolbox-unverified{color:#c5a77d}
+
+
+/* IDE layout: Explorer 30%, editor 70% */
+.editor-layout{
+  grid-template-columns:minmax(220px,30%) minmax(0,70%);
+  height:calc(100vh - 190px);
+  min-height:560px;
+}
+.file-explorer{min-width:0;overflow:auto}
+.code-window{min-width:0;overflow:hidden}
+.monaco-area{min-width:0;min-height:260px}
+.editor-tabs{flex:none}
+.bottom-panel{flex:none}
+.editor-status{flex:none}
+@media(max-width:760px){
+  .editor-layout{grid-template-columns:minmax(115px,30%) minmax(0,70%);height:calc(100dvh - 190px);min-height:480px}
+  .file-explorer{padding:9px 5px}
+  .code-sidebar-tabs button{padding:7px 5px;font-size:9px}
+}
