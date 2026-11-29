@@ -129,8 +129,8 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
       setBaseHash(payload.hash);
       setSaved(true);
       setStudioMessage("Script criado no Roblox Studio e aberto no editor.");
-    } else if (payload.type === "command:result" && payload.error) {
-      setStudioMessage(payload.error);
+    } else if (payload.type === "command:result") {
+      setStudioMessage(payload.error || (payload.ok ? "Objeto criado no Roblox Studio." : "Não foi possível criar o objeto."));
     }
     setPendingCreateId(null);
   }, [messages, pendingCreateId, setFile, setCodeByFile, setBaseHash, setSaved]);
@@ -171,7 +171,7 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
     <Heading title="Code Editor" subtitle="Um espaço prático para escrever scripts Luau." action={<><Pill tone="purple">● Luau</Pill>{studioConnected && <><button className="btn secondary small" onClick={() => void readFromStudio()}>Ler do Studio</button><button className="btn secondary small" onClick={writeToStudio} disabled={!baseHash}>Enviar ao Studio</button></>}<button className="btn secondary small" onClick={copyCode}><Copy size={14} /> Copiar código</button></>} />
     <div className="editor-layout"><aside className="file-explorer"><CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} onCreateObject={async (parentId, className, name) => {
       const requestId = crypto.randomUUID();
-      if (className === "Script" || className === "LocalScript" || className === "ModuleScript") setPendingCreateId(requestId);
+      setPendingCreateId(requestId);
       await sendCommand({ type: "instance:create", requestId, parentId, className, name, source: "" });
       setStudioMessage(className.includes("Script") ? "Criando script no Roblox Studio..." : "Criando objeto no Roblox Studio...");
     }} /><div className="panel-head">ARQUIVOS LOCAIS</div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Arquivos locais</div></aside>
