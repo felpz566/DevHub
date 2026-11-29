@@ -27,6 +27,7 @@ function preferredServiceLabel(className: string) {
   if (className === "Script") return "ServerScriptService";
   if (className === "LocalScript") return "StarterPlayerScripts";
   if (className === "ModuleScript") return "ReplicatedStorage";
+  if (["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(className)) return "ReplicatedStorage";
   return "Workspace";
 }
 
@@ -133,7 +134,7 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
     if (!connected || creating) return;
     const preferredService = newClass === "Script" ? "ServerScriptService"
       : newClass === "LocalScript" ? "StarterPlayerScripts"
-      : newClass === "ModuleScript" ? "ReplicatedStorage" : "Workspace";
+      : newClass === "ModuleScript" || ["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(newClass) ? "ReplicatedStorage" : "Workspace";
     const selectedParent = selected
       ? (selected.className.includes("Script") && selected.parentId ? byId.get(selected.parentId) : selected)
       : undefined;
@@ -159,6 +160,11 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
         <option value="LocalScript">LocalScript</option>
         <option value="ModuleScript">ModuleScript</option>
         <option value="Folder">Folder</option>
+        <option value="RemoteEvent">RemoteEvent</option>
+        <option value="RemoteFunction">RemoteFunction</option>
+        <option value="UnreliableRemoteEvent">UnreliableRemoteEvent</option>
+        <option value="BindableEvent">BindableEvent</option>
+        <option value="BindableFunction">BindableFunction</option>
       </select>
       <input aria-label="Nome do novo objeto" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Nome do objeto" disabled={!connected}/>
       <button className="btn secondary small" onClick={() => void createObject()} disabled={!connected || creating || !nodes.length}><Plus size={13}/>{creating ? "Criando..." : "Criar"}</button>
