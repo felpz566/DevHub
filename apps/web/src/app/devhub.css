@@ -172,3 +172,8 @@
 .toolbox-item-body a:hover{text-decoration:underline}
 .toolbox-empty{padding:18px 12px;color:var(--muted);font-size:11px;text-align:center}
 .toolbox-foot{padding:9px 10px;border-top:1px solid var(--border);color:#71717a;font-size:10px;line-height:1.4}
+
+.toolbox-creator-status{display:flex;align-items:center;gap:5px;margin:2px 0}
+.toolbox-creator-status>span{display:inline-flex;align-items:center;gap:4px;font-size:9px}
+.toolbox-original,.toolbox-verified{color:#a9c7b3}
+.toolbox-unverified{color:#c5a77d}
