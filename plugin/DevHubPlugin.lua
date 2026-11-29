@@ -6,7 +6,7 @@ local openButton = toolbar:CreateButton("DevHub", "Connect Roblox Studio to DevH
 openButton.ClickableWhenViewportHidden = true
 
 local ENDPOINT = "https://robloxdev-hub-sigma.vercel.app/connect/api"
-local VERSION = "0.3.0"
+local VERSION = "0.4.0"
 local sessionId, token
 local running = false
 local pendingWrite
@@ -344,14 +344,50 @@ local function handleCommand(payload)
 
     if payload.type == "instance:create" then
         local parent = objectsById[tostring(payload.parentId)]
-        if not parent then respondError(payload.requestId, "Parent não encontrado.") return end
-        local allowed = { Part = true, Folder = true, Model = true, SpawnLocation = true }
-        local className = tostring(payload.className or "Part")
+        if not parent or not parent:IsDescendantOf(game) then respondError(payload.requestId, "Parent não encontrado ou não pertence mais à Place.") return end
+
+        local allowed = {
+            Script = true,
+            LocalScript = true,
+            ModuleScript = true,
+            Folder = true,
+            Part = true,
+            Model = true,
+            SpawnLocation = true,
+        }
+        local className = tostring(payload.className or "Folder")
         if not allowed[className] then respondError(payload.requestId, "Classe não permitida para criação.") return end
-        local instance = Instance.new(className)
-        instance.Name = tostring(payload.name or className)
-        instance.Parent = parent
-        postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true })
+
+        local instance
+        local ok, err = pcall(function()
+            instance = Instance.new(className)
+            instance.Name = tostring(payload.name or className):sub(1, 100)
+            if instance:IsA("LuaSourceContainer") then
+                instance.Source = tostring(payload.source or "")
+            end
+            instance.Parent = parent
+        end)
+        if not ok then
+            if instance then instance:Destroy() end
+            respondError(payload.requestId, "Não foi possível criar o objeto: " .. tostring(err))
+            return
+        end
+
+        watchInstance(instance)
+        local id = objectId(instance)
+        if instance:IsA("LuaSourceContainer") then
+            local source = instance.Source
+            postMessage("web", {
+                type = "script:create:result",
+                requestId = payload.requestId,
+                objectId = id,
+                name = instance.Name,
+                source = source,
+                hash = hashSource(source),
+            })
+        else
+            postMessage("web", { type = "command:result", requestId = payload.requestId, ok = true, objectId = id })
+        end
         return
     end
 
