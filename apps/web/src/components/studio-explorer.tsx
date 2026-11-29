@@ -23,6 +23,13 @@ type Props = {
 
 const editable = ["Name", "Anchored", "CanCollide", "Transparency", "Reflectance", "Material", "Size", "Position", "Color"];
 
+function preferredServiceLabel(className: string) {
+  if (className === "Script") return "ServerScriptService";
+  if (className === "LocalScript") return "StarterPlayerScripts";
+  if (className === "ModuleScript") return "ReplicatedStorage";
+  return "Workspace";
+}
+
 function displayValue(value: unknown) {
   if (typeof value === "object" && value !== null) return JSON.stringify(value);
   return String(value ?? "");
@@ -90,15 +97,19 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
 }
 
 
-export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, onOpenScript }: {
+export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, onOpenScript, onCreateObject }: {
   nodes: StudioNode[];
   connected: boolean;
   onRefresh: () => void;
   onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>;
   onOpenScript: (objectId: string) => void;
+  onCreateObject: (parentId: string, className: string, name: string) => Promise<void>;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string[]>([]);
+  const [newClass, setNewClass] = useState("Script");
+  const [newName, setNewName] = useState("NovoScript");
+  const [creating, setCreating] = useState(false);
   const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node])), [nodes]);
   const children = useMemo(() => {
     const map = new Map<string | null, StudioNode[]>();
@@ -118,8 +129,41 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
     </div>;
   };
   const properties = selected ? Object.entries(selected.properties || {}).filter(([key]) => editable.includes(key)) : [];
+  const createObject = async () => {
+    if (!connected || creating) return;
+    const preferredService = newClass === "Script" ? "ServerScriptService"
+      : newClass === "LocalScript" ? "StarterPlayerScripts"
+      : newClass === "ModuleScript" ? "ReplicatedStorage" : "Workspace";
+    const selectedParent = selected
+      ? (selected.className.includes("Script") && selected.parentId ? byId.get(selected.parentId) : selected)
+      : undefined;
+    const defaultParent = nodes.find((node) => node.name === preferredService)
+      || (newClass === "LocalScript" ? nodes.find((node) => node.name === "StarterPlayer") : undefined)
+      || nodes.find((node) => node.name === "Workspace");
+    const parent = selectedParent || defaultParent;
+    if (!parent) return;
+    const name = newName.trim() || newClass;
+    setCreating(true);
+    try {
+      await onCreateObject(parent.id, newClass, name);
+      setExpanded((old) => old.includes(parent.id) ? old : [...old, parent.id]);
+    } finally {
+      setCreating(false);
+    }
+  };
   return <div className="code-studio-explorer">
     <div className="panel-head">EXPLORER <button className="icon-btn" onClick={onRefresh} disabled={!connected} title="Atualizar árvore"><RefreshCw size={13}/></button></div>
+    <div className="code-create-tools">
+      <select aria-label="Tipo de objeto" value={newClass} onChange={(event) => { setNewClass(event.target.value); setNewName(event.target.value === "Folder" ? "NovaPasta" : "Novo" + event.target.value); }} disabled={!connected}>
+        <option value="Script">Script</option>
+        <option value="LocalScript">LocalScript</option>
+        <option value="ModuleScript">ModuleScript</option>
+        <option value="Folder">Folder</option>
+      </select>
+      <input aria-label="Nome do novo objeto" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Nome do objeto" disabled={!connected}/>
+      <button className="btn secondary small" onClick={() => void createObject()} disabled={!connected || creating || !nodes.length}><Plus size={13}/>{creating ? "Criando..." : "Criar"}</button>
+    </div>
+    <small className="code-create-hint">{selected ? "Novo objeto dentro de: " + selected.name : "Destino padrão: " + preferredServiceLabel(newClass)}</small>
     <div className="code-tree-root">Game · {nodes.length} objetos</div>
     <div className="code-tree-list">{(children.get(null) || []).map((node) => render(node, 0))}</div>
     {!nodes.length && <small className="code-tree-empty">{connected ? "Carregando Place..." : "Conecte o Studio para carregar o Explorer."}</small>}
