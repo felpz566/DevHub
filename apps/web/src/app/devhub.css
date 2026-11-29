@@ -196,3 +196,10 @@
   .file-explorer{padding:9px 5px}
   .code-sidebar-tabs button{padding:7px 5px;font-size:9px}
 }
+
+
+.designer-layers{margin-top:18px;padding-top:12px;border-top:1px solid #252836}
+.designer-layer{display:flex;align-items:center;gap:7px;width:100%;padding:7px 6px;border:0;border-radius:6px;background:transparent;color:#aeb3c1;text-align:left;font-size:9px}
+.designer-layer:hover,.designer-layer.selected{background:#211b34;color:#c8b7ff}
+.designer-layer span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.designer-layer small{font-size:8px;color:#747b8d}
