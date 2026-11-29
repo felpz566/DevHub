@@ -160,10 +160,61 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
         tokenizer: { root: [["--.*$", "comment"], ['"[^"]*"', "string"], ["'[^']*'", "string"], ["\\b(local|function|return|if|then|else|elseif|end|for|while|do|repeat|until|type|export)\\b", "keyword"], ["\\b(game|workspace|script|Players|Instance|Vector3|CFrame|UDim2|Color3|TweenService)\\b", "type.identifier"], ["\\b[0-9]+(\\.[0-9]+)?\\b", "number"], ["[a-zA-Z_$][\\w$]*", "identifier"]]}
       });
       monaco.languages.registerCompletionItemProvider("luau", {
-        triggerCharacters: [".", ":"],
-        provideCompletionItems: () => { const entries: Array<[string, string, string]> = [
-          ["game", "game", "Raiz do DataModel"], ["workspace", "workspace", "Serviço Workspace"], ["GetService", 'GetService("${1:ServiceName}")', "Obtém um serviço do Roblox"], ["Connect", "Connect(function(${1})\n\t${2}\nend)", "Conecta uma função a um evento"], ["WaitForChild", 'WaitForChild("${1:ChildName}")', "Aguarda um objeto filho"], ["Instance.new", 'Instance.new("${1:Part}")', "Cria uma instância"], ["task.wait", "task.wait(${1:1})", "Pausa a execução"], ["print", "print(${1})", "Exibe um valor"]
-        ]; return { suggestions: entries.map(([label, insertText, detail]) => ({ label, insertText, detail, kind: monaco.languages.CompletionItemKind.Function, insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet })) }; }
+        triggerCharacters: [".", ":", "("],
+        provideCompletionItems: (model, position) => {
+          const source = model.getValue();
+          const beforeCursor = model.getValueInRange({
+            startLineNumber: 1, startColumn: 1,
+            endLineNumber: position.lineNumber, endColumn: position.column
+          });
+          const word = model.getWordUntilPosition(position);
+          const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn };
+          const suggestions: Array<Record<string, unknown>> = [];
+          const add = (label: string, insertText: string, detail: string, kind: number, sortText = "0") => {
+            suggestions.push({ label, insertText, detail, kind, range, sortText, insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet });
+          };
+
+          for (const match of source.matchAll(/\\blocal\\s+(?:function\\s+)?([A-Za-z_][\\w]*)/g)) {
+            add(match[1], match[1], "Definição local neste arquivo", monaco.languages.CompletionItemKind.Variable, "1");
+          }
+          for (const match of source.matchAll(/\\bfunction\\s+[A-Za-z_][\\w.:]*\\s*\\(([^)]*)\\)|\\blocal\\s+function\\s+[A-Za-z_][\\w]*\\s*\\(([^)]*)\\)/g)) {
+            for (const arg of (match[1] || match[2] || "").split(",")) {
+              const name = arg.trim().match(/^([A-Za-z_][\\w]*)/);
+              if (name) add(name[1], name[1], "Parâmetro de função", monaco.languages.CompletionItemKind.Variable, "1");
+            }
+          }
+          for (const match of source.matchAll(/\\bfor\\s+([A-Za-z_][\\w]*)/g)) add(match[1], match[1], "Variável de iteração", monaco.languages.CompletionItemKind.Variable, "1");
+
+          const builtins: Array<[string, string, string, number]> = [
+            ["game","game","DataModel",monaco.languages.CompletionItemKind.Variable],
+            ["workspace","workspace","Workspace",monaco.languages.CompletionItemKind.Module],
+            ["script","script","Script atual",monaco.languages.CompletionItemKind.Variable],
+            ["Players",'game:GetService("Players")',"Players service",monaco.languages.CompletionItemKind.Reference],
+            ["ReplicatedStorage",'game:GetService("ReplicatedStorage")',"ReplicatedStorage",monaco.languages.CompletionItemKind.Reference],
+            ["ServerScriptService",'game:GetService("ServerScriptService")',"ServerScriptService",monaco.languages.CompletionItemKind.Reference],
+            ["GetService",'GetService("${1:ServiceName}")',"Obtém um serviço",monaco.languages.CompletionItemKind.Method],
+            ["WaitForChild",'WaitForChild("${1:ChildName}")',"Aguarda um filho",monaco.languages.CompletionItemKind.Method],
+            ["FindFirstChild",'FindFirstChild("${1:ChildName}")',"Procura um filho",monaco.languages.CompletionItemKind.Method],
+            ["Connect","Connect(function(${1})\\n\\t${2}\\nend)","Conecta um callback",monaco.languages.CompletionItemKind.Method],
+            ["Instance.new",'Instance.new("${1:Part}")',"Cria uma instância",monaco.languages.CompletionItemKind.Function],
+            ["task.wait","task.wait(${1:1})","Aguarda a thread",monaco.languages.CompletionItemKind.Function],
+            ["task.spawn","task.spawn(function()\\n\\t${1}\\nend)","Executa em nova thread",monaco.languages.CompletionItemKind.Function],
+            ["print","print(${1})","Imprime valores",monaco.languages.CompletionItemKind.Function],
+            ["warn","warn(${1})","Emite um aviso",monaco.languages.CompletionItemKind.Function],
+            ["require","require(${1:module})","Carrega um ModuleScript",monaco.languages.CompletionItemKind.Function],
+            ["typeof","typeof(${1:value})","Retorna o tipo Luau",monaco.languages.CompletionItemKind.Function]
+          ];
+          for (const [label, insertText, detail, kind] of builtins) add(label, insertText, detail, kind, "2");
+          for (const type of ["any","boolean","number","string","thread","table","Instance","Player","Model","BasePart","Part","Vector2","Vector3","CFrame","UDim2","Color3","TweenInfo","RBXScriptConnection"]) {
+            add(type, type, "Tipo Luau / Roblox", monaco.languages.CompletionItemKind.Class, "3");
+          }
+          if (beforeCursor.endsWith(".")) {
+            for (const member of ["Name","Parent","ClassName","Position","CFrame","Size","Visible","Enabled","Destroy","Clone","GetChildren","GetDescendants","IsA","FindFirstChild","WaitForChild"]) {
+              add(member, member, "Membro comum de Instance", monaco.languages.CompletionItemKind.Property, "0");
+            }
+          }
+          return { suggestions };
+        }
       });
     }
   };
