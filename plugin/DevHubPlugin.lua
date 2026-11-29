@@ -354,6 +354,11 @@ local function handleCommand(payload)
             Part = true,
             Model = true,
             SpawnLocation = true,
+            RemoteEvent = true,
+            RemoteFunction = true,
+            UnreliableRemoteEvent = true,
+            BindableEvent = true,
+            BindableFunction = true,
         }
         local className = tostring(payload.className or "Folder")
         if not allowed[className] then respondError(payload.requestId, "Classe não permitida para criação.") return end
