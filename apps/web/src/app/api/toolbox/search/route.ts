@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 const API_URL = "https://apis.roblox.com/toolbox-service/v2/assets:search";
 
 const categoryTerms: Record<string, string> = {
+  Todos: "Roblox Luau library",
   Frameworks: "Roblox Luau framework",
   Utilities: "Roblox Luau utility library",
   Networking: "Roblox Luau networking",
