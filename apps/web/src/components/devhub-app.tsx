@@ -3,6 +3,7 @@
 import Editor, { type BeforeMount } from "@monaco-editor/react";
 import StudioExplorer, { CodeExplorerPanel, type StudioNode } from "./studio-explorer";
 import CodeToolbox from "./code-toolbox";
+import AIAssistant from "./ai-assistant";
 import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
@@ -13,14 +14,15 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
-type Page = "Overview" | "Code Editor" | "UI Designer" | "UI Animator" | "Components" | "Project Explorer" | "Connect" | "Settings";
+type Page = "Overview" | "Code Editor" | "UI Designer" | "UI Animator" | "Components" | "Project Explorer" | "Connect" | "AI Assistant" | "Settings";
 type ElementType = "Frame" | "TextLabel" | "TextButton" | "ImageLabel" | "Toggle" | "Slider";
 type UIElement = { id: number; type: ElementType; name: string; x: number; y: number; width: number; height: number; text: string; color: string; visible: boolean };
 
 const groups = [
   { title: "AMBIENTE DE TRABALHO", items: [{ label: "Overview" as Page, icon: LayoutDashboard }, { label: "Code Editor" as Page, icon: Code2 }, { label: "Project Explorer" as Page, icon: FolderOpen }] },
   { title: "DESIGN", items: [{ label: "UI Designer" as Page, icon: LayoutTemplate }, { label: "UI Animator" as Page, icon: Activity }, { label: "Components" as Page, icon: Blocks }] },
-  { title: "ROBLOX STUDIO", items: [{ label: "Connect" as Page, icon: Plug }] }
+  { title: "ROBLOX STUDIO", items: [{ label: "Connect" as Page, icon: Plug }] },
+  { title: "ASSISTENTE", items: [{ label: "AI Assistant" as Page, icon: Sparkles }] }
 ];
 const descriptions: Record<Page, string> = {
   Overview: "Seu ambiente de desenvolvimento Roblox, em um só lugar.",
@@ -30,6 +32,7 @@ const descriptions: Record<Page, string> = {
   Components: "Uma biblioteca de componentes reutilizáveis para Roblox.",
   "Project Explorer": "Explore a estrutura da sua experiência Roblox.",
   Connect: "A conexão entre DevHub e Roblox Studio.",
+  "AI Assistant": "Uma parceira de programação conectada aos modelos da OpenRouter.",
   Settings: "Personalize seu ambiente de trabalho."
 };
 const starterCode = '-- Welcome to DevHub\n-- Your Luau workspace starts here.\n\nlocal Players = game:GetService("Players")\nlocal ReplicatedStorage = game:GetService("ReplicatedStorage")\n\nlocal function greetPlayer(player: Player)\n    print("Welcome to the game, " .. player.Name .. "!")\nend\n\nPlayers.PlayerAdded:Connect(greetPlayer)';
@@ -56,7 +59,7 @@ function usePersistentState<T>(key: string, initialValue: T): [T, React.Dispatch
 }
 
 function Pill({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) { return <span className={"pill pill-" + tone}>{children}</span>; }
-const pageLabels: Record<Page, string> = { Overview: "Visão geral", "Code Editor": "Editor de código", "UI Designer": "Editor de interface", "UI Animator": "Animador de interface", Components: "Componentes", "Project Explorer": "Explorador do projeto", Connect: "Conectar", Settings: "Settings" };
+const pageLabels: Record<Page, string> = { Overview: "Visão geral", "Code Editor": "Editor de código", "UI Designer": "Editor de interface", "UI Animator": "Animador de interface", Components: "Componentes", "Project Explorer": "Explorador do projeto", Connect: "Conectar", "AI Assistant": "Assistente IA", Settings: "Settings" };
 function Heading({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) { return <div className="page-heading"><div><div className="kicker">AMBIENTE DEVHUB</div><h1>{pageLabels[title as Page] || title}</h1><p>{subtitle}</p></div>{action && <div className="heading-action">{action}</div>}</div>; }
 function Stat({ icon: Icon, label, value, note }: { icon: typeof Code2; label: string; value: string; note: string }) { return <div className="stat-card"><div className="stat-top"><span>{label}</span><span className="stat-icon"><Icon size={17} /></span></div><strong>{value}</strong><small>{note}</small></div>; }
 
@@ -470,6 +473,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : page === "AI Assistant" ? <AIAssistant /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
