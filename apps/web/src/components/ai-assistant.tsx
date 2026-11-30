@@ -88,7 +88,7 @@ export default function AIAssistant() {
       }
       if (!answer) throw new Error("O modelo não retornou texto. Tente outro modelo gratuito.");
     } catch (reason) {
-      if (reason instanceof Error && reason.name === "AbortError") return;
+      if (reason instanceof Error && reason.name === "AbortError") {\n        setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === "assistant" && !message.content)));\n        return;\n      }
       setError(reason instanceof Error ? reason.message : "Algo deu errado.");
       setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === "assistant" && !message.content)));
     } finally {
