@@ -77,6 +77,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Uma das mensagens possui formato inválido." }, { status: 400 });
   }
 
+  const validMessages = safeMessages.filter((message): message is ChatMessage => message !== null);
+
   try {
     const upstream = await fetch(`${OPENROUTER_URL}/chat/completions`, {
       method: "POST",
@@ -96,7 +98,7 @@ export async function POST(request: NextRequest) {
             role: "system",
             content: "Você é a IA de programação integrada ao DevHub, um ambiente de desenvolvimento Roblox. Ajude principalmente com Luau moderno, Roblox Studio, APIs Roblox, arquitetura, depuração e boas práticas. Responda em português brasileiro por padrão, com clareza e naturalidade. Ao escrever código, use blocos completos, explique decisões importantes e não invente APIs Roblox. Se faltar contexto, pergunte objetivamente. Nunca diga que executou ou alterou arquivos se apenas sugeriu código. Priorize soluções seguras para servidor e cliente."
           },
-          ...safeMessages
+          ...validMessages
         ]
       })
     });
