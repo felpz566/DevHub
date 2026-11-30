@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Box, ChevronDown, ChevronRight, FileCode2, Folder, Plus, RefreshCw, Search, SlidersHorizontal, Trash2 } from "lucide-react";
 
 export type StudioNode = {
@@ -118,6 +118,18 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
     return map;
   }, [nodes]);
   const selected = selectedId ? byId.get(selectedId) : undefined;
+  useEffect(() => {
+    const handleRename = (event: KeyboardEvent) => {
+      if (event.key !== "F2" || !selected) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=true]")) return;
+      event.preventDefault();
+      const nextName = window.prompt("Novo nome do objeto:", selected.name)?.trim();
+      if (nextName && nextName !== selected.name) void onSetProperty(selected.id, "Name", nextName);
+    };
+    window.addEventListener("keydown", handleRename);
+    return () => window.removeEventListener("keydown", handleRename);
+  }, [selected, onSetProperty]);
   const render = (node: StudioNode, depth: number): ReactNode => {
     const descendants = children.get(node.id) || [];
     const open = expanded.includes(node.id);
@@ -132,21 +144,24 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
   const properties = selected ? Object.entries(selected.properties || {}).filter(([key]) => editable.includes(key)) : [];
   const createObject = async () => {
     if (!connected || creating) return;
-    const preferredService = newClass === "Script" ? "ServerScriptService"
-      : newClass === "LocalScript" ? "StarterPlayerScripts"
-      : newClass === "ModuleScript" || ["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(newClass) ? "ReplicatedStorage" : "Workspace";
+    const parsed = newName.trim().match(/^(.*)\.(module|server|client)$/i);
+    const suffixType = parsed?.[2]?.toLowerCase();
+    const className = suffixType === "module" ? "ModuleScript" : suffixType === "client" ? "LocalScript" : suffixType === "server" ? "Script" : newClass;
+    const objectName = (parsed?.[1] || newName).trim() || className;
+    const preferredService = className === "Script" ? "ServerScriptService"
+      : className === "LocalScript" ? "StarterPlayerScripts"
+      : className === "ModuleScript" || ["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(className) ? "ReplicatedStorage" : "Workspace";
     const selectedParent = selected
       ? (selected.className.includes("Script") && selected.parentId ? byId.get(selected.parentId) : selected)
       : undefined;
     const defaultParent = nodes.find((node) => node.name === preferredService)
-      || (newClass === "LocalScript" ? nodes.find((node) => node.name === "StarterPlayer") : undefined)
+      || (className === "LocalScript" ? nodes.find((node) => node.name === "StarterPlayer") : undefined)
       || nodes.find((node) => node.name === "Workspace");
     const parent = selectedParent || defaultParent;
     if (!parent) return;
-    const name = newName.trim() || newClass;
     setCreating(true);
     try {
-      await onCreateObject(parent.id, newClass, name);
+      await onCreateObject(parent.id, className, objectName);
       setExpanded((old) => old.includes(parent.id) ? old : [...old, parent.id]);
     } finally {
       setCreating(false);
@@ -166,10 +181,10 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
         <option value="BindableEvent">BindableEvent</option>
         <option value="BindableFunction">BindableFunction</option>
       </select>
-      <input aria-label="Nome do novo objeto" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Nome do objeto" disabled={!connected}/>
+      <input aria-label="Nome do novo objeto" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Nome (ex.: MinhaLib.module)" disabled={!connected}/>
       <button className="btn secondary small" onClick={() => void createObject()} disabled={!connected || creating || !nodes.length}><Plus size={13}/>{creating ? "Criando..." : "Criar"}</button>
     </div>
-    <small className="code-create-hint">{selected ? "Novo objeto dentro de: " + selected.name : "Destino padrão: " + preferredServiceLabel(newClass)}</small>
+    <small className="code-create-hint">{selected ? "Novo objeto dentro de: " + selected.name : "Destino padrão: " + preferredServiceLabel(newClass)} · .module = ModuleScript · .server = Script · .client = LocalScript</small>
     <div className="code-tree-root">Game · {nodes.length} objetos</div>
     <div className="code-tree-list">{(children.get(null) || []).map((node) => render(node, 0))}</div>
     {!nodes.length && <small className="code-tree-empty">{connected ? "Carregando Place..." : "Conecte o Studio para carregar o Explorer."}</small>}
@@ -184,7 +199,7 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
         if (typeof next === "number" && !Number.isFinite(next)) return;
         void onSetProperty(selected.id, key, next);
       }}/>}</label>)}
-      {selected.className.includes("Script") && <button className="btn secondary small" onClick={() => onOpenScript(selected.id)}>Abrir script</button>}
+      {selected.className.includes("Script") && <button className="btn secondary small" onClick={() => onOpenScript(selected.id)}>Abrir script</button><small className="code-tree-empty">F2 para renomear o objeto selecionado</small>}
     </div>}
   </div>;
 }
