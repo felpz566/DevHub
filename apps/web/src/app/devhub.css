@@ -235,7 +235,7 @@
 .ai-error{margin:0 16px 10px;padding:9px 11px;border:1px solid #75474b;border-radius:6px;background:#281c20;color:#efb4b4;font-size:11px}
 .ai-composer{margin:0 16px 15px;padding:10px 12px;border:1px solid #3b424d;border-radius:9px;background:#1a2028}
 .ai-composer:focus-within{border-color:#71608f}
-.ai-composer textarea{display:block;width:100%;resize:vertical;min-height:52px;max-height:160px;border:0;outline:0;background:transparent;color:var(--foreground);font:12px/1.6 inherit}
+.ai-composer textarea{display:block;width:100%;resize:vertical;min-height:52px;max-height:160px;border:0;outline:0;background:transparent;color:var(--foreground);font-family:inherit;font-size:12px;line-height:1.6}
 .ai-composer textarea::placeholder{color:#778292}
 .ai-composer>div{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:7px}
 .ai-composer small{color:var(--muted);font-size:9px}
