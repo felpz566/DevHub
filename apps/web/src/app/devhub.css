@@ -181,7 +181,7 @@
 
 /* IDE layout: Explorer 30%, editor 70% */
 .editor-layout{
-  grid-template-columns:minmax(220px,30%) minmax(0,70%);
+  grid-template-columns:minmax(0,3fr) minmax(0,7fr);
   height:calc(100vh - 190px);
   min-height:560px;
 }
@@ -192,7 +192,7 @@
 .bottom-panel{flex:none}
 .editor-status{flex:none}
 @media(max-width:760px){
-  .editor-layout{grid-template-columns:minmax(115px,30%) minmax(0,70%);height:calc(100dvh - 190px);min-height:480px}
+  .editor-layout{grid-template-columns:minmax(0,3fr) minmax(0,7fr);height:calc(100dvh - 190px);min-height:480px}
   .file-explorer{padding:9px 5px}
   .code-sidebar-tabs button{padding:7px 5px;font-size:9px}
 }
