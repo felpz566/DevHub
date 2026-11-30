@@ -90,7 +90,6 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
   const [ideSidebar, setIdeSidebar] = useState(true);
   const [bottomPanelOpen, setBottomPanelOpen] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
-  const [leftTab, setLeftTab] = useState<"explorer" | "toolbox">("explorer");
   const [baseHash, setBaseHash] = usePersistentState<string | null>("devhub:studio-script-base-hash", null);
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
   const [pendingWriteId, setPendingWriteId] = useState<string | null>(null);
