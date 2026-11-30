@@ -177,16 +177,16 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
             suggestions.push({ label, insertText, detail, kind, range, sortText, insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet });
           };
 
-          for (const match of source.matchAll(/\\blocal\\s+(?:function\\s+)?([A-Za-z_][\\w]*)/g)) {
+          for (const match of source.matchAll(/\blocal\s+(?:function\s+)?([A-Za-z_][\w]*)/g)) {
             add(match[1], match[1], "Definição local neste arquivo", monaco.languages.CompletionItemKind.Variable, "1");
           }
-          for (const match of source.matchAll(/\\bfunction\\s+[A-Za-z_][\\w.:]*\\s*\\(([^)]*)\\)|\\blocal\\s+function\\s+[A-Za-z_][\\w]*\\s*\\(([^)]*)\\)/g)) {
+          for (const match of source.matchAll(/\bfunction\s+[A-Za-z_][\w.:]*\s*\(([^)]*)\)|\blocal\s+function\s+[A-Za-z_][\w]*\s*\(([^)]*)\)/g)) {
             for (const arg of (match[1] || match[2] || "").split(",")) {
-              const name = arg.trim().match(/^([A-Za-z_][\\w]*)/);
+              const name = arg.trim().match(/^([A-Za-z_][\w]*)/);
               if (name) add(name[1], name[1], "Parâmetro de função", monaco.languages.CompletionItemKind.Variable, "1");
             }
           }
-          for (const match of source.matchAll(/\\bfor\\s+([A-Za-z_][\\w]*)/g)) add(match[1], match[1], "Variável de iteração", monaco.languages.CompletionItemKind.Variable, "1");
+          for (const match of source.matchAll(/\bfor\s+([A-Za-z_][\w]*)/g)) add(match[1], match[1], "Variável de iteração", monaco.languages.CompletionItemKind.Variable, "1");
 
           const builtins: Array<[string, string, string, number]> = [
             ["game","game","DataModel",monaco.languages.CompletionItemKind.Variable],
