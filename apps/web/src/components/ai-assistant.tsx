@@ -73,7 +73,8 @@ export default function AIAssistant() {
         const { value, done } = await reader.read();
         if (done) break;
         buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
+        const lines = buffer.split("
+");
         buffer = lines.pop() || "";
         for (const line of lines) {
           if (!line.startsWith("data:")) continue;
@@ -88,7 +89,10 @@ export default function AIAssistant() {
       }
       if (!answer) throw new Error("O modelo não retornou texto. Tente outro modelo gratuito.");
     } catch (reason) {
-      if (reason instanceof Error && reason.name === "AbortError") {\n        setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === "assistant" && !message.content)));\n        return;\n      }
+      if (reason instanceof Error && reason.name === "AbortError") {
+        setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === "assistant" && !message.content)));
+        return;
+      }
       setError(reason instanceof Error ? reason.message : "Algo deu errado.");
       setMessages((current) => current.filter((message, index) => !(index === current.length - 1 && message.role === "assistant" && !message.content)));
     } finally {
