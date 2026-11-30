@@ -193,29 +193,46 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
             ["game","game","DataModel",monaco.languages.CompletionItemKind.Variable],
             ["workspace","workspace","Workspace",monaco.languages.CompletionItemKind.Module],
             ["script","script","Script atual",monaco.languages.CompletionItemKind.Variable],
-            ["Players",'game:GetService("Players")',"Players service",monaco.languages.CompletionItemKind.Reference],
-            ["ReplicatedStorage",'game:GetService("ReplicatedStorage")',"ReplicatedStorage",monaco.languages.CompletionItemKind.Reference],
-            ["ServerScriptService",'game:GetService("ServerScriptService")',"ServerScriptService",monaco.languages.CompletionItemKind.Reference],
+            ["Enum","Enum","Enums do Roblox",monaco.languages.CompletionItemKind.Module],
+            ["Instance.new",'Instance.new("${1:Part}")',"Cria uma instância",monaco.languages.CompletionItemKind.Function],
             ["GetService",'GetService("${1:ServiceName}")',"Obtém um serviço",monaco.languages.CompletionItemKind.Method],
             ["WaitForChild",'WaitForChild("${1:ChildName}")',"Aguarda um filho",monaco.languages.CompletionItemKind.Method],
             ["FindFirstChild",'FindFirstChild("${1:ChildName}")',"Procura um filho",monaco.languages.CompletionItemKind.Method],
             ["Connect","Connect(function(${1})\\n\\t${2}\\nend)","Conecta um callback",monaco.languages.CompletionItemKind.Method],
-            ["Instance.new",'Instance.new("${1:Part}")',"Cria uma instância",monaco.languages.CompletionItemKind.Function],
             ["task.wait","task.wait(${1:1})","Aguarda a thread",monaco.languages.CompletionItemKind.Function],
             ["task.spawn","task.spawn(function()\\n\\t${1}\\nend)","Executa em nova thread",monaco.languages.CompletionItemKind.Function],
+            ["task.defer","task.defer(function()\\n\\t${1}\\nend)","Agenda para o próximo ciclo",monaco.languages.CompletionItemKind.Function],
+            ["task.delay","task.delay(${1:1}, function()\\n\\t${2}\\nend)","Agenda uma execução",monaco.languages.CompletionItemKind.Function],
             ["print","print(${1})","Imprime valores",monaco.languages.CompletionItemKind.Function],
             ["warn","warn(${1})","Emite um aviso",monaco.languages.CompletionItemKind.Function],
+            ["error","error(${1})","Lança um erro",monaco.languages.CompletionItemKind.Function],
+            ["assert","assert(${1:condition}, ${2:message})","Valida uma condição",monaco.languages.CompletionItemKind.Function],
             ["require","require(${1:module})","Carrega um ModuleScript",monaco.languages.CompletionItemKind.Function],
-            ["typeof","typeof(${1:value})","Retorna o tipo Luau",monaco.languages.CompletionItemKind.Function]
+            ["typeof","typeof(${1:value})","Retorna o tipo Luau",monaco.languages.CompletionItemKind.Function],
+            ["type","type(${1:value})","Retorna o tipo básico",monaco.languages.CompletionItemKind.Function],
+            ["tostring","tostring(${1:value})","Converte para string",monaco.languages.CompletionItemKind.Function],
+            ["tonumber","tonumber(${1:value})","Converte para número",monaco.languages.CompletionItemKind.Function],
+            ["pairs","pairs(${1:table})","Itera por pares",monaco.languages.CompletionItemKind.Function],
+            ["ipairs","ipairs(${1:table})","Itera por índices",monaco.languages.CompletionItemKind.Function],
+            ["pcall","pcall(function()\\n\\t${1}\\nend)","Executa protegendo erros",monaco.languages.CompletionItemKind.Function],
+            ["xpcall","xpcall(${1:callback}, ${2:errorHandler})","Executa com handler de erro",monaco.languages.CompletionItemKind.Function],
+            ["select","select(${1:index}, ${2:...})","Seleciona argumentos",monaco.languages.CompletionItemKind.Function],
+            ["setmetatable","setmetatable(${1:table}, ${2:metatable})","Define metatable",monaco.languages.CompletionItemKind.Function],
+            ["getmetatable","getmetatable(${1:table})","Obtém metatable",monaco.languages.CompletionItemKind.Function]
           ];
           for (const [label, insertText, detail, kind] of builtins) add(label, insertText, detail, kind, "2");
-          for (const type of ["any","boolean","number","string","thread","table","Instance","Player","Model","BasePart","Part","Vector2","Vector3","CFrame","UDim2","Color3","TweenInfo","RBXScriptConnection"]) {
-            add(type, type, "Tipo Luau / Roblox", monaco.languages.CompletionItemKind.Class, "3");
-          }
-          if (beforeCursor.endsWith(".")) {
-            for (const member of ["Name","Parent","ClassName","Position","CFrame","Size","Visible","Enabled","Destroy","Clone","GetChildren","GetDescendants","IsA","FindFirstChild","WaitForChild"]) {
-              add(member, member, "Membro comum de Instance", monaco.languages.CompletionItemKind.Property, "0");
-            }
+
+          const services = ["Players","ReplicatedStorage","ReplicatedFirst","ServerScriptService","ServerStorage","StarterGui","StarterPack","StarterPlayer","StarterPlayerScripts","StarterCharacterScripts","Workspace","Lighting","TweenService","RunService","UserInputService","ContextActionService","HttpService","DataStoreService","MessagingService","MarketplaceService","CollectionService","PhysicsService","PathfindingService","TextService","TextChatService","SoundService","Debris","Teams","TeleportService","BadgeService","MemoryStoreService","ProximityPromptService","GuiService","LocalizationService","PolicyService","AnalyticsService"];
+          for (const service of services) add(service, 'game:GetService("${1:' + service + '}")', "Serviço Roblox", monaco.languages.CompletionItemKind.Reference, "1");
+
+          const libraries = ["math","string","table","utf8","buffer","bit32","coroutine","os","debug","task"];
+          for (const library of libraries) add(library, library, "Biblioteca padrão Luau", monaco.languages.CompletionItemKind.Module, "2");
+          const types = ["any","unknown","never","nil","boolean","number","string","thread","table","function","Instance","Player","Players","Model","Folder","BasePart","Part","MeshPart","Tool","Humanoid","Camera","Workspace","DataModel","Script","LocalScript","ModuleScript","RBXScriptConnection","RBXScriptSignal","Vector2","Vector3","Vector2int16","Vector3int16","CFrame","UDim","UDim2","Color3","BrickColor","Ray","RaycastParams","OverlapParams","TweenInfo","DateTime","Region3","Enum","Font","PhysicalProperties","NumberRange","NumberSequence","ColorSequence","PathWaypoint"];
+          for (const type of types) add(type, type, "Tipo Luau / Roblox", monaco.languages.CompletionItemKind.Class, "3");
+
+          const robloxMembers = ["Name","Parent","ClassName","Archivable","AncestryChanged","AttributeChanged","Changed","ChildAdded","ChildRemoved","DescendantAdded","DescendantRemoving","Destroying","GetAttribute","SetAttribute","GetAttributes","GetChildren","GetDescendants","FindFirstChild","FindFirstChildOfClass","FindFirstChildWhichIsA","WaitForChild","IsA","IsDescendantOf","ClearAllChildren","Clone","Destroy","GetFullName","GetDebugId","PivotTo","GetPivot","Position","CFrame","Orientation","Size","AssemblyLinearVelocity","AssemblyAngularVelocity","Anchored","CanCollide","Transparency","Visible","Enabled","AbsolutePosition","AbsoluteSize","Text","TextColor3","BackgroundColor3","MouseButton1Click","Activated","InputBegan","InputEnded","Connect","Once","Wait","Disconnect","Fire","FireServer","FireClient","FireAllClients","InvokeServer","InvokeClient","PlayerAdded","PlayerRemoving","CharacterAdded","CharacterRemoving","Heartbeat","RenderStepped","Stepped","PreRender","PreSimulation","PostSimulation"];
+          if (beforeCursor.endsWith(".") || beforeCursor.endsWith(":")) {
+            for (const member of robloxMembers) add(member, member, "Membro Roblox / Instance", monaco.languages.CompletionItemKind.Property, "0");
           }
           return { suggestions };
         }
