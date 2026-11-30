@@ -1,6 +1,7 @@
 "use client";
 
 import Editor, { type BeforeMount } from "@monaco-editor/react";
+import type * as Monaco from "monaco-editor";
 import StudioExplorer, { CodeExplorerPanel, type StudioNode } from "./studio-explorer";
 import CodeToolbox from "./code-toolbox";
 import AIAssistant from "./ai-assistant";
@@ -164,7 +165,7 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
       });
       monaco.languages.registerCompletionItemProvider("luau", {
         triggerCharacters: [".", ":", "("],
-        provideCompletionItems: (model, position) => {
+        provideCompletionItems: (model: Monaco.editor.ITextModel, position: Monaco.Position) => {
           const source = model.getValue();
           const beforeCursor = model.getValueInRange({
             startLineNumber: 1, startColumn: 1,
