@@ -199,7 +199,7 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
         if (typeof next === "number" && !Number.isFinite(next)) return;
         void onSetProperty(selected.id, key, next);
       }}/>}</label>)}
-      {selected.className.includes("Script") && <button className="btn secondary small" onClick={() => onOpenScript(selected.id)}>Abrir script</button><small className="code-tree-empty">F2 para renomear o objeto selecionado</small>}
+      {selected.className.includes("Script") && <><button className="btn secondary small" onClick={() => onOpenScript(selected.id)}>Abrir script</button><small className="code-tree-empty">F2 para renomear o objeto selecionado</small></>}
     </div>}
   </div>;
 }
