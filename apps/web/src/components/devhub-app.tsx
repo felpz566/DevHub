@@ -9,7 +9,7 @@ import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
   FileCode2, FilePlus2, Folder, FolderOpen, Gauge, GitBranch, LayoutDashboard,
-  Layers3, LayoutTemplate, Menu, Monitor, MoreHorizontal, MousePointer2, Palette,
+  Layers3, LayoutTemplate, Menu, Monitor, MoreHorizontal, MousePointer2, Palette, PanelLeft,
   Plug, Plus, Radio, RefreshCw, Save, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Square, Terminal, Trash2, X, Zap
 } from "lucide-react";
@@ -86,6 +86,10 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
   const [saved, setSaved] = usePersistentState("devhub:code-saved", true);
   const code = codeByFile[file] ?? starterCode;
   const [panel, setPanel] = useState("Output");
+  const [ideView, setIdeView] = useState<"explorer" | "search" | "toolbox">("explorer");
+  const [ideSidebar, setIdeSidebar] = useState(true);
+  const [bottomPanelOpen, setBottomPanelOpen] = useState(true);
+  const [searchQuery, setSearchQuery] = useState("");
   const [leftTab, setLeftTab] = useState<"explorer" | "toolbox">("explorer");
   const [baseHash, setBaseHash] = usePersistentState<string | null>("devhub:studio-script-base-hash", null);
   const [pendingReadId, setPendingReadId] = useState<string | null>(null);
@@ -241,15 +245,49 @@ function CodePage({ studioConnected, messages, sendCommand, studioNodes, onSetPr
   };
   const switchFile = (name: string, value: string) => { setCodeByFile((current) => current[name] === undefined ? { ...current, [name]: value } : current); setFile(name); setSaved(true); };
   const copyCode = async () => { try { await navigator.clipboard.writeText(code); setPanel("Output"); } catch { setPanel("Problems"); } };
-  return <div className="page-content">
-    <Heading title="Code Editor" subtitle="Um espaço prático para escrever scripts Luau." action={<><Pill tone="purple">● Luau</Pill>{studioConnected && <><button className="btn secondary small" onClick={() => void readFromStudio()}>Ler do Studio</button><button className="btn secondary small" onClick={writeToStudio} disabled={!baseHash}>Enviar ao Studio</button></>}<button className="btn secondary small" onClick={copyCode}><Copy size={14} /> Copiar código</button></>} />
-    <div className="editor-layout"><aside className="file-explorer"><div className="code-sidebar-tabs"><button className={leftTab === "explorer" ? "active" : ""} onClick={() => setLeftTab("explorer")}>Explorer</button><button className={leftTab === "toolbox" ? "active" : ""} onClick={() => setLeftTab("toolbox")}>Toolbox</button></div>{leftTab === "explorer" ? <CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} onCreateObject={async (parentId, className, name) => {
-      const requestId = crypto.randomUUID();
-      setPendingCreateId(requestId);
-      await sendCommand({ type: "instance:create", requestId, parentId, className, name, source: "" });
-      setStudioMessage(className.includes("Script") ? "Criando script no Roblox Studio..." : "Criando objeto no Roblox Studio...");
-    }} /> : <CodeToolbox />}<div className="panel-head">ARQUIVOS LOCAIS</div><div className="file-root"><ChevronDown size={14} /><FolderOpen size={15} /> DEVHUB</div>{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={14} /> {name}.luau</button>)}<div className="file-footer">● Arquivos locais</div></aside>
-    <section className="code-window"><div className="editor-tabs"><div className="editor-tab"><FileCode2 size={14} /> {file}.luau {!saved && <i />}</div><div className="editor-actions"><span>Luau</span><button className="icon-btn" onClick={() => setSaved(true)} title="Save"><Save size={15} /></button><button className="icon-btn"><MoreHorizontal size={16} /></button></div></div><div className="monaco-area"><Editor height="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCodeByFile((current) => ({ ...current, [file]: v || "" })); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: true, scale: 0.8 }, padding: { top: 18, bottom: 12 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "on", suggestOnTriggerCharacters: true, quickSuggestions: { other: true, comments: false, strings: true }, suggestSelection: "first", wordBasedSuggestions: "currentDocument", parameterHints: { enabled: true, cycle: true }, tabCompletion: "on", formatOnPaste: true, autoClosingBrackets: "always", autoClosingQuotes: "always", bracketPairColorization: { enabled: true }, guides: { indentation: true, bracketPairs: true }, folding: true, lineNumbers: "on", smoothScrolling: true, cursorBlinking: "smooth", renderWhitespace: "selection", multiCursorModifier: "ctrlCmd" }} /></div><div className="bottom-panel"><div className="bottom-tabs">{["Output","Problems","Terminal"].map((v) => <button key={v} className={panel === v ? "active" : ""} onClick={() => setPanel(v)}>{v}</button>)}</div><div className="bottom-message">{studioMessage || (panel === "Output" ? <>Ambiente Luau pronto.<br /><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "O terminal estará disponível em uma próxima atualização.")}</div></div><div className="editor-status"><span><GitBranch size={12} /> main</span><span>Ln 1, Col 1</span><span>UTF-8</span><span>Espaços: 4</span><span className="status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div></section></div>
+  return <div className="page-content ide-page">
+    <div className="ide-titlebar">
+      <div className="ide-title-left"><span className="ide-app-mark">DH</span><span>DevHub</span><span className="ide-title-divider">/</span><b>{file}.luau</b></div>
+      <div className="ide-title-actions">
+        {studioConnected && <><button className="ide-action" onClick={() => void readFromStudio()}>Ler do Studio</button><button className="ide-action" onClick={writeToStudio} disabled={!baseHash}>Enviar ao Studio</button></>}
+        <button className="ide-action" onClick={copyCode}>Copiar</button>
+      </div>
+    </div>
+    <div className="ide-workbench">
+      <nav className="ide-activity-bar" aria-label="Atividades do editor">
+        <button className={ideView === "explorer" ? "active" : ""} title="Explorer" onClick={() => { setIdeView("explorer"); setIdeSidebar(true); }}><FolderOpen size={21}/></button>
+        <button className={ideView === "search" ? "active" : ""} title="Pesquisar" onClick={() => { setIdeView("search"); setIdeSidebar(true); }}><Search size={21}/></button>
+        <button className={ideView === "toolbox" ? "active" : ""} title="Toolbox" onClick={() => { setIdeView("toolbox"); setIdeSidebar(true); }}><Blocks size={21}/></button>
+        <button className="ide-activity-bottom" title="Alternar painel lateral" onClick={() => setIdeSidebar((value) => !value)}><PanelLeft size={19}/></button>
+      </nav>
+      {ideSidebar && <aside className="ide-side-panel">
+        <div className="ide-side-heading"><span>{ideView === "explorer" ? "EXPLORER" : ideView === "search" ? "PESQUISAR" : "TOOLBOX"}</span><button className="icon-btn" title="Ocultar painel" onClick={() => setIdeSidebar(false)}><X size={15}/></button></div>
+        {ideView === "explorer" ? <>
+          <div className="ide-section-title">ROBLOX STUDIO <button className="icon-btn" title="Atualizar Explorer" onClick={() => void onRefreshTree()}><RefreshCw size={13}/></button></div>
+          <CodeExplorerPanel nodes={studioNodes} connected={studioConnected} onRefresh={() => void onRefreshTree()} onSetProperty={onSetProperty} onOpenScript={(id) => void readFromStudio(id)} onCreateObject={async (parentId, className, name) => {
+            const requestId = crypto.randomUUID();
+            setPendingCreateId(requestId);
+            await sendCommand({ type: "instance:create", requestId, parentId, className, name, source: "" });
+            setStudioMessage(className.includes("Script") ? "Criando script no Roblox Studio..." : "Criando objeto no Roblox Studio...");
+          }} />
+          <div className="ide-section-title ide-local-title">ARQUIVOS ABERTOS</div>
+          <div className="ide-file-list">{[["ServerScript", starterCode], ["LocalScript", '-- LocalScript\nlocal Players = game:GetService("Players")\nlocal player = Players.LocalPlayer\n\nprint("Hello, " .. player.Name)'], ["Utility", 'local Utility = {}\n\nfunction Utility.formatName(name: string): string\n    return string.upper(name)\nend\n\nreturn Utility']].map(([name, value]) => <button key={name} className={"ide-file-row" + (file === name ? " selected" : "")} onClick={() => switchFile(name, value)}><FileCode2 size={15}/><span>{name}.luau</span>{file === name && !saved && <i/>}</button>)}</div>
+        </> : ideView === "toolbox" ? <CodeToolbox/> : <div className="ide-search-panel"><label>Pesquisar no arquivo</label><input placeholder="Buscar no código..." onChange={(event) => setSearchQuery(event.target.value)}/><small>{searchQuery ? "Use Ctrl + F no editor para localizar ocorrências." : "Digite para pesquisar no projeto."}</small></div>}
+      </aside>}
+      <main className="ide-editor-column">
+        <div className="ide-tabs-row">
+          <div className="ide-open-tab"><FileCode2 size={15}/><span>{file}.luau</span>{!saved && <i/>}<button className="icon-btn" title="Fechar aba" onClick={() => setSaved(true)}><X size={13}/></button></div>
+          <div className="ide-tab-actions"><span>Luau</span><button className="icon-btn" title="Salvar" onClick={() => setSaved(true)}><Save size={15}/></button><button className="icon-btn" title="Mais opções"><MoreHorizontal size={16}/></button></div>
+        </div>
+        <div className="ide-breadcrumb"><span>workspace</span><ChevronRight size={12}/><span>{file}.luau</span></div>
+        <div className="ide-monaco-wrap"><Editor height="100%" width="100%" language="luau" theme="vs-dark" value={code} beforeMount={beforeMount} onChange={(v) => { setCodeByFile((current) => ({ ...current, [file]: v || "" })); setSaved(false); }} options={{ fontSize: 13, fontFamily: "'JetBrains Mono', monospace", minimap: { enabled: true, scale: 0.8 }, padding: { top: 18, bottom: 12 }, scrollBeyondLastLine: false, automaticLayout: true, tabSize: 4, insertSpaces: true, wordWrap: "off", suggestOnTriggerCharacters: true, quickSuggestions: { other: true, comments: false, strings: true }, suggestSelection: "first", wordBasedSuggestions: "currentDocument", parameterHints: { enabled: true, cycle: true }, tabCompletion: "on", formatOnPaste: true, autoClosingBrackets: "always", autoClosingQuotes: "always", bracketPairColorization: { enabled: true }, guides: { indentation: true, bracketPairs: true }, folding: true, lineNumbers: "on", smoothScrolling: true, cursorBlinking: "smooth", renderWhitespace: "selection", multiCursorModifier: "ctrlCmd" }} /></div>
+        <div className={"ide-bottom-panel" + (bottomPanelOpen ? " open" : "")}>
+          <div className="ide-bottom-tabs">{["PROBLEMS","OUTPUT","TERMINAL"].map((name) => <button key={name} className={panel.toUpperCase() === name ? "active" : ""} onClick={() => { setPanel(name === "PROBLEMS" ? "Problems" : name === "TERMINAL" ? "Terminal" : "Output"); setBottomPanelOpen(true); }}>{name}</button>)}<button className="ide-panel-toggle" onClick={() => setBottomPanelOpen((value) => !value)}>{bottomPanelOpen ? "Ocultar" : "Mostrar"}</button></div>
+          {bottomPanelOpen && <div className="ide-bottom-content">{studioMessage || (panel === "Output" ? <>DevHub · Ambiente Luau pronto.<br/><span>Nenhum destino de execução conectado. Conecte o Roblox Studio para executar scripts.</span></> : panel === "Problems" ? "Nenhum problema encontrado nesta prévia." : "Terminal integrado · execução local indisponível nesta versão.")}</div>}
+        </div>
+        <div className="ide-statusbar"><span><GitBranch size={12}/> main</span><span>Luau</span><span>UTF-8</span><span>Spaces: 4</span><span className="ide-status-right">{saved ? "Salvo" : "Alterações não salvas"}</span></div>
+      </main>
+    </div>
   </div>;
 }
 
