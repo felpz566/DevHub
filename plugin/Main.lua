@@ -9,7 +9,7 @@ local openButton = toolbar:CreateButton("DevHub", "Connect Roblox Studio to DevH
 openButton.ClickableWhenViewportHidden = true
 
 local ENDPOINT = "https://robloxdev-hub-sigma.vercel.app/connect/api"
-local VERSION = "0.4.0"
+local VERSION = "0.5.0"
 local sessionId, token
 local running = false
 local pendingWrite
@@ -44,7 +44,8 @@ local mainTemplate = mainUI:WaitForChild("Main")
 local mainFrame = mainTemplate:Clone()
 mainFrame.Name = "Main"
 mainFrame.Size = UDim2.fromScale(1, 1)
-mainFrame.Position = UDim2.fromScale(0, 0)
+mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+mainFrame.Position = UDim2.fromScale(0.5, 0.5)
 mainFrame.Visible = true
 mainFrame.Parent = widget
 
@@ -135,30 +136,61 @@ local function snapshotNode(instance)
 end
 
 local function sendTree()
+    if snapshotInProgress then return false end
     snapshotInProgress = true
+
+    local snapshotId = HttpService:GenerateGUID(false)
     local all = game:GetDescendants()
     local chunk = {}
     local chunkIndex = 0
-    for _, instance in ipairs(all) do
-        if watchInstance then watchInstance(instance) end
-        table.insert(chunk, snapshotNode(instance))
-        if #chunk >= 45 then
-            chunkIndex += 1
-            postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex, nodes = chunk, done = false })
-            chunk = {}
+
+    local ok, err = pcall(function()
+        for _, instance in ipairs(all) do
+            if watchInstance then watchInstance(instance) end
+            table.insert(chunk, snapshotNode(instance))
+
+            -- Blocos menores evitam ultrapassar o limite de 64 KB da API.
+            if #chunk >= 12 then
+                chunkIndex += 1
+                postMessage("web", {
+                    type = "tree:chunk",
+                    requestId = snapshotId,
+                    chunkIndex = chunkIndex,
+                    totalNodes = #all,
+                    nodes = chunk,
+                    done = false,
+                })
+                chunk = {}
+            end
+        end
+
+        chunkIndex += 1
+        postMessage("web", {
+            type = "tree:chunk",
+            requestId = snapshotId,
+            chunkIndex = chunkIndex,
+            totalNodes = #all,
+            nodes = chunk,
+            done = true,
+        })
+    end)
+
+    snapshotInProgress = false
+    if not ok then
+        details.Text = "Falha ao sincronizar Explorer: " .. tostring(err)
+        return false
+    end
+
+    initialSnapshotSent = true
+    for _, event in ipairs(pendingSyncEvents) do
+        local sent, sendError = pcall(postMessage, "web", event)
+        if not sent then
+            details.Text = "Árvore enviada; falha ao sincronizar alterações: " .. tostring(sendError)
         end
     end
-    if #chunk > 0 or chunkIndex == 0 then
-        chunkIndex += 1
-        postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex, nodes = chunk, done = true })
-    else
-        postMessage("web", { type = "tree:chunk", requestId = "initial", chunkIndex = chunkIndex + 1, nodes = {}, done = true })
-    end
-    initialSnapshotSent = true
-    snapshotInProgress = false
-    for _, event in ipairs(pendingSyncEvents) do postMessage("web", event) end
     table.clear(pendingSyncEvents)
     details.Text = "Explorer sincronizado · " .. tostring(#all) .. " objetos."
+    return true
 end
 
 local function sendProperty(instance, property)
