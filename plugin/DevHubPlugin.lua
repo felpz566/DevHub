@@ -1,6 +1,9 @@
 -- DevHub Studio Plugin
 -- Enable HTTP Requests in Studio settings before connecting.
 local HttpService = game:GetService("HttpService")
+local Api = require(script.Parent:WaitForChild("Api"))
+local Explorer = require(script.Parent:WaitForChild("Explorer"))
+local Scripts = require(script.Parent:WaitForChild("Scripts"))
 local toolbar = plugin:CreateToolbar("DevHub")
 local openButton = toolbar:CreateButton("DevHub", "Connect Roblox Studio to DevHub", "rbxassetid://4458901886")
 openButton.ClickableWhenViewportHidden = true
@@ -20,131 +23,91 @@ local snapshotInProgress = false
 local pendingSyncEvents = {}
 local watchInstance
 
-local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 380, 270, 320, 210)
+local widgetInfo = DockWidgetPluginGuiInfo.new(Enum.InitialDockState.Float, true, false, 420, 320, 320, 240)
 local widget = plugin:CreateDockWidgetPluginGui("DevHubConnectWidget", widgetInfo)
 widget.Title = "DevHub"
 widget.Enabled = false
 
-local root = Instance.new("Frame")
-root.Size = UDim2.fromScale(1, 1)
-root.BackgroundColor3 = Color3.fromRGB(24, 26, 32)
-root.Parent = widget
-local padding = Instance.new("UIPadding")
-padding.PaddingTop = UDim.new(0, 16)
-padding.PaddingBottom = UDim.new(0, 16)
-padding.PaddingLeft = UDim.new(0, 16)
-padding.PaddingRight = UDim.new(0, 16)
-padding.Parent = root
+-- Estrutura esperada:
+-- DevHub
+--   Main.lua
+--   Api.lua
+--   Explorer.lua
+--   Scripts.lua
+--   MainUI
+--     Main
+--       ConnectButton
+--       Code
+--         VerifyCode
+local mainUI = script.Parent:WaitForChild("MainUI")
+local mainTemplate = mainUI:WaitForChild("Main")
+local mainFrame = mainTemplate:Clone()
+mainFrame.Name = "Main"
+mainFrame.Size = UDim2.fromScale(1, 1)
+mainFrame.Position = UDim2.fromScale(0, 0)
+mainFrame.Visible = true
+mainFrame.Parent = widget
 
-local title = Instance.new("TextLabel")
-title.BackgroundTransparency = 1
-title.Size = UDim2.new(1, 0, 0, 28)
-title.Font = Enum.Font.GothamBold
-title.Text = "DevHub Connect"
-title.TextColor3 = Color3.fromRGB(240, 242, 247)
-title.TextSize = 18
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = root
+local connectButton = mainFrame:WaitForChild("ConnectButton")
+local codeFrame = mainFrame:WaitForChild("Code")
+local codeLabel = codeFrame:WaitForChild("VerifyCode")
 
-local status = Instance.new("TextLabel")
-status.BackgroundTransparency = 1
-status.Position = UDim2.fromOffset(0, 36)
-status.Size = UDim2.new(1, 0, 0, 24)
-status.Font = Enum.Font.Gotham
-status.Text = "Desconectado"
-status.TextColor3 = Color3.fromRGB(170, 178, 190)
-status.TextSize = 13
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.Parent = root
+codeFrame.Visible = false
+connectButton.Visible = true
 
-local codeLabel = Instance.new("TextLabel")
-codeLabel.BackgroundColor3 = Color3.fromRGB(34, 37, 46)
-codeLabel.Position = UDim2.fromOffset(0, 70)
-codeLabel.Size = UDim2.new(1, 0, 0, 58)
-codeLabel.Font = Enum.Font.Code
-codeLabel.Text = "------"
-codeLabel.TextColor3 = Color3.fromRGB(220, 225, 235)
-codeLabel.TextSize = 26
-codeLabel.Parent = root
+local function findOrCreateLabel(name, defaultText, position, size)
+    local label = mainFrame:FindFirstChild(name, true)
+    if not label then
+        label = Instance.new("TextLabel")
+        label.Name = name
+        label.BackgroundTransparency = 1
+        label.Position = position
+        label.Size = size
+        label.Font = Enum.Font.Gotham
+        label.TextSize = 12
+        label.TextColor3 = Color3.fromRGB(170, 178, 190)
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.Parent = mainFrame
+    end
+    label.Text = defaultText
+    return label
+end
 
-local details = Instance.new("TextLabel")
-details.BackgroundTransparency = 1
-details.Position = UDim2.fromOffset(0, 138)
-details.Size = UDim2.new(1, 0, 0, 42)
-details.Font = Enum.Font.Gotham
-details.Text = "Digite o código no DevHub pelo celular ou computador."
-details.TextColor3 = Color3.fromRGB(160, 168, 180)
-details.TextSize = 12
-details.TextWrapped = true
-details.TextXAlignment = Enum.TextXAlignment.Left
-details.Parent = root
+local status = findOrCreateLabel("Status", "Desconectado", UDim2.fromOffset(12, 8), UDim2.new(1, -24, 0, 22))
+local details = findOrCreateLabel("Details", "Clique em conectar para gerar seu código.", UDim2.fromOffset(12, 34), UDim2.new(1, -24, 0, 42))
 
-local connectButton = Instance.new("TextButton")
-connectButton.Name = "connectButton"
-connectButton.Position = UDim2.new(0, 0, 1, -78)
-connectButton.Size = UDim2.new(1, 0, 0, 34)
-connectButton.BackgroundColor3 = Color3.fromRGB(55, 105, 170)
-connectButton.TextColor3 = Color3.new(1, 1, 1)
-connectButton.Font = Enum.Font.GothamMedium
-connectButton.TextSize = 13
-connectButton.Text = "Conectar ao DevHub"
-connectButton.Parent = root
+local function findOrCreateButton(name, text, color, position)
+    local button = mainFrame:FindFirstChild(name, true)
+    if not button then
+        button = Instance.new("TextButton")
+        button.Name = name
+        button.Position = position
+        button.Size = UDim2.new(0.48, -4, 0, 34)
+        button.BackgroundColor3 = color
+        button.TextColor3 = Color3.new(1, 1, 1)
+        button.Font = Enum.Font.GothamMedium
+        button.TextSize = 12
+        button.Text = text
+        button.Parent = mainFrame
+    end
+    button.Visible = false
+    return button
+end
 
-local approve = Instance.new("TextButton")
-approve.Position = UDim2.new(0, 0, 1, -42)
-approve.Size = UDim2.new(0.48, -4, 0, 34)
-approve.BackgroundColor3 = Color3.fromRGB(73, 112, 84)
-approve.TextColor3 = Color3.new(1, 1, 1)
-approve.Font = Enum.Font.GothamMedium
-approve.TextSize = 12
-approve.Text = "Autorizar escrita"
-approve.Visible = false
-approve.Parent = root
-
-local reject = Instance.new("TextButton")
-reject.Position = UDim2.new(0.52, 4, 1, -42)
-reject.Size = UDim2.new(0.48, -4, 0, 34)
-reject.BackgroundColor3 = Color3.fromRGB(75, 48, 52)
-reject.TextColor3 = Color3.new(1, 1, 1)
-reject.Font = Enum.Font.GothamMedium
-reject.TextSize = 12
-reject.Text = "Recusar"
-reject.Visible = false
-reject.Parent = root
+local approve = findOrCreateButton("ApproveButton", "Autorizar escrita", Color3.fromRGB(73, 112, 84), UDim2.new(0, 12, 1, -42))
+local reject = findOrCreateButton("RejectButton", "Recusar", Color3.fromRGB(75, 48, 52), UDim2.new(0.52, 4, 1, -42))
 
 local function setStatus(message)
     status.Text = message
 end
 
-local function request(action, fields)
-    local body = fields or {}
-    body.action = action
-    local response = HttpService:RequestAsync({
-        Url = ENDPOINT,
-        Method = "POST",
-        Headers = { ["Content-Type"] = "application/json" },
-        Body = HttpService:JSONEncode(body),
-    })
-    if not response.Success then
-        error("DevHub API respondeu HTTP " .. tostring(response.StatusCode))
-    end
-    local decoded = HttpService:JSONDecode(response.Body)
-    if decoded.error then error(decoded.error) end
-    return decoded
-end
+local request = Api.createRequest(HttpService, ENDPOINT)
 
 local function postMessage(target, payload)
     request("send", { sessionId = sessionId, token = token, actor = "plugin", target = target, payload = payload })
 end
 
-local function hashSource(source)
-    local a, b = 1, 0
-    for index = 1, #source do
-        a = (a + string.byte(source, index)) % 65521
-        b = (b + a) % 65521
-    end
-    return string.format("%08x", b * 65536 + a)
-end
+local hashSource = Api.hashSource
 
 local function objectId(instance)
     local existing = objectIds[instance]
@@ -156,49 +119,18 @@ local function objectId(instance)
     return id
 end
 
-local function vector(value)
-    return { x = value.X, y = value.Y, z = value.Z }
-end
-
-local function color(value)
-    return { r = value.R, g = value.G, b = value.B }
-end
-
 local function propertyValue(instance, property)
-    local ok, value = pcall(function() return instance[property] end)
-    if not ok then return nil end
-    if typeof(value) == "Vector3" then return vector(value) end
-    if typeof(value) == "Color3" then return color(value) end
-    if typeof(value) == "EnumItem" then return tostring(value) end
-    if typeof(value) == "CFrame" then return { position = vector(value.Position), orientation = vector(value:ToOrientation()) } end
-    if typeof(value) == "number" or typeof(value) == "string" or typeof(value) == "boolean" then return value end
-    return nil
+    return Explorer.propertyValue(instance, property)
 end
 
 local function snapshotNode(instance)
-    local props = { Name = instance.Name, Archivable = instance.Archivable }
-    if instance:IsA("BasePart") then
-        props.Position = vector(instance.Position)
-        props.Size = vector(instance.Size)
-        props.Orientation = vector(instance.Orientation)
-        props.Color = color(instance.Color)
-        props.Material = tostring(instance.Material)
-        props.Transparency = instance.Transparency
-        props.Reflectance = instance.Reflectance
-        props.Anchored = instance.Anchored
-        props.CanCollide = instance.CanCollide
-    elseif instance:IsA("Script") or instance:IsA("LocalScript") or instance:IsA("ModuleScript") then
-        props.Disabled = instance.Disabled
-    elseif instance:IsA("Folder") or instance:IsA("Model") then
-        props.Archivable = instance.Archivable
-    end
     return {
         id = objectId(instance),
         parentId = instance.Parent and instance.Parent ~= game and objectId(instance.Parent) or nil,
         name = instance.Name,
         className = instance.ClassName,
         hasChildren = #instance:GetChildren() > 0,
-        properties = props,
+        properties = Explorer.snapshotProperties(instance),
     }
 end
 
@@ -367,7 +299,7 @@ local function handleCommand(payload)
         local ok, err = pcall(function()
             instance = Instance.new(className)
             instance.Name = tostring(payload.name or className):sub(1, 100)
-            if instance:IsA("LuaSourceContainer") then
+            if Scripts.isScript(instance) then
                 instance.Source = tostring(payload.source or "")
             end
             instance.Parent = parent
@@ -406,11 +338,11 @@ local function handleCommand(payload)
 
     if payload.type == "script:read" then
         local target = payload.objectId and objectsById[tostring(payload.objectId)] or resolvePath(payload.path)
-        if not target or not (target:IsA("Script") or target:IsA("LocalScript") or target:IsA("ModuleScript")) then
+        if not target or not Scripts.isScript(target) then
             respondError(payload.requestId, "Script não encontrado.")
             return
         end
-        local ok, source = pcall(function() return target.Source end)
+        local ok, source = Scripts.read(target)
         if not ok then respondError(payload.requestId, "Sem permissão para ler este script.") return end
         postMessage("web", { type = "script:read:result", requestId = payload.requestId, source = source, hash = hashSource(source), objectId = objectId(target) })
         return
@@ -422,7 +354,7 @@ local function handleCommand(payload)
             respondError(payload.requestId, "Script não encontrado.")
             return
         end
-        local ok, currentSource = pcall(function() return target.Source end)
+        local ok, currentSource = Scripts.read(target)
         if not ok then respondError(payload.requestId, "Sem permissão para acessar o código.") return end
         if hashSource(currentSource) ~= payload.baseHash then
             respondError(payload.requestId, "O script mudou no Studio. Leia novamente antes de sobrescrever.")
@@ -435,13 +367,13 @@ local function handleCommand(payload)
     end
 end
 
-approve.MouseButton1Click:Connect(function()
+approve.Activated:Connect(function()
     local pending = pendingWrite
     if not pending then return end
     approve.Visible = false
     reject.Visible = false
     pendingWrite = nil
-    local ok, err = pcall(function() pending.target.Source = pending.source end)
+    local ok, err = Scripts.write(pending.target, pending.source)
     if ok then
         postMessage("web", { type = "script:write:result", requestId = pending.requestId, hash = hashSource(pending.source) })
         details.Text = "Código atualizado no Roblox Studio."
@@ -451,7 +383,7 @@ approve.MouseButton1Click:Connect(function()
     end
 end)
 
-reject.MouseButton1Click:Connect(function()
+reject.Activated:Connect(function()
     if pendingWrite then respondError(pendingWrite.requestId, "Escrita recusada pelo usuário no Studio.") end
     pendingWrite = nil
     approve.Visible = false
@@ -463,7 +395,9 @@ local function connect()
     local data = request("connect", { pluginVersion = VERSION, placeId = tostring(game.PlaceId) })
     sessionId = data.sessionId
     token = data.token
-    codeLabel.Text = data.pairingCode
+    codeLabel.Text = tostring(data.pairingCode or "------")
+    connectButton.Visible = false
+    codeFrame.Visible = true
     setStatus("Aguardando pareamento")
     details.Text = "Digite o código de 6 dígitos no DevHub pelo celular ou computador."
     running = true
@@ -486,12 +420,14 @@ local function connect()
     end)
 end
 
-connectButton.MouseButton1Click:Connect(function()
+connectButton.Activated:Connect(function()
     if running or sessionId then return end
 
     connectButton.Active = false
     connectButton.AutoButtonColor = false
-    connectButton.Text = "Conectando..."
+    connectButton.Visible = false
+    codeFrame.Visible = true
+    details.Text = "Gerando código de pareamento..."
 
     local ok, err = pcall(connect)
     if not ok then
@@ -500,13 +436,14 @@ connectButton.MouseButton1Click:Connect(function()
         token = nil
         connectButton.Active = true
         connectButton.AutoButtonColor = true
-        connectButton.Text = "Tentar novamente"
+        connectButton.Visible = true
+        codeFrame.Visible = false
         setStatus("Falha ao conectar")
         details.Text = tostring(err)
         return
     end
 
-    connectButton.Text = "Aguardando pareamento..."
+    details.Text = "Digite o código mostrado acima no DevHub."
 end)
 
 openButton.Click:Connect(function()
