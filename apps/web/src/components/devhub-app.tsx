@@ -9,7 +9,7 @@ import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
   FileCode2, FilePlus2, Folder, FolderOpen, Gauge, GitBranch, LayoutDashboard,
-  Layers3, LayoutTemplate, Menu, Monitor, MousePointer2, Palette, PanelLeft,
+  Layers3, LayoutTemplate, Menu, MoreHorizontal, Monitor, MousePointer2, Palette, PanelLeft,
   Plug, Plus, Radio, RefreshCw, Save, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Square, Terminal, Trash2, X, Zap
 } from "lucide-react";
