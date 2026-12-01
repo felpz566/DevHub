@@ -1,5 +1,5 @@
 -- DevHub Studio Plugin
--- Enable HTTP Requests in Studio settings before connecting.
+-- Studio may request HTTP permission when the plugin first connects.
 local HttpService = game:GetService("HttpService")
 local Api = require(script.Parent:WaitForChild("Api"))
 local Explorer = require(script.Parent:WaitForChild("Explorer"))
