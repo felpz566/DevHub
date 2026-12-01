@@ -9,7 +9,7 @@ import {
   Activity, ArrowUpRight, Blocks, Box, Braces, Check, ChevronDown,
   ChevronRight, Circle, CircleHelp, Code2, Command, Copy, Download, Eye,
   FileCode2, FilePlus2, Folder, FolderOpen, Gauge, GitBranch, LayoutDashboard,
-  Layers3, LayoutTemplate, Menu, Monitor, MoreHorizontal, MousePointer2, Palette, PanelLeft,
+  Layers3, LayoutTemplate, Menu, Monitor, MousePointer2, Palette, PanelLeft,
   Plug, Plus, Radio, RefreshCw, Save, Search, Settings2, ShieldCheck,
   SlidersHorizontal, Sparkles, Square, Terminal, Trash2, X, Zap
 } from "lucide-react";
@@ -295,7 +295,7 @@ const initialElements: UIElement[] = [
   { id: 2, type: "TextLabel", name: "Title", x: 74, y: 62, width: 260, height: 36, text: "Welcome!", color: "#f4f4f5", visible: true },
   { id: 3, type: "TextButton", name: "PlayButton", x: 120, y: 134, width: 170, height: 42, text: "Play game", color: "#8b5cf6", visible: true }
 ];
-function DesignerPage() {
+function DesignerPage({ studioNodes, connected }: { studioNodes: StudioNode[]; connected: boolean }) {
   const [items, setItems] = usePersistentState("devhub:designer-elements", initialElements);
   const [selectedId, setSelectedId] = usePersistentState("devhub:designer-selection", 1);
   const [preview, setPreview] = usePersistentState("devhub:designer-preview", false);
@@ -305,6 +305,40 @@ function DesignerPage() {
   const pinch = useRef<{ distance: number; zoom: number } | null>(null);
   const canvasAreaRef = useRef<HTMLDivElement>(null);
   const selected = items.find((i) => i.id === selectedId);
+  const [selectedStudioUiId, setSelectedStudioUiId] = useState<string | null>(null);
+  const [expandedUiIds, setExpandedUiIds] = useState<string[]>([]);
+  const uiClassNames = new Set([
+    "ScreenGui", "SurfaceGui", "BillboardGui", "Frame", "ScrollingFrame", "CanvasGroup",
+    "TextLabel", "TextButton", "TextBox", "ImageLabel", "ImageButton", "ViewportFrame",
+    "VideoFrame", "UIListLayout", "UIGridLayout", "UITableLayout", "UIPageLayout",
+    "UIPadding", "UICorner", "UIStroke", "UIGradient", "UIScale", "UIAspectRatioConstraint",
+    "UISizeConstraint", "UITextSizeConstraint"
+  ]);
+  const uiNodes = studioNodes.filter((node) => uiClassNames.has(node.className));
+  const uiIds = new Set(uiNodes.map((node) => node.id));
+  const uiChildren = new Map<string, StudioNode[]>();
+  for (const node of uiNodes) {
+    if (node.parentId && uiIds.has(node.parentId)) {
+      uiChildren.set(node.parentId, [...(uiChildren.get(node.parentId) || []), node]);
+    }
+  }
+  const uiRoots = uiNodes.filter((node) => !node.parentId || !uiIds.has(node.parentId));
+  const selectedStudioUi = uiNodes.find((node) => node.id === selectedStudioUiId);
+  const renderUiNode = (node: StudioNode, depth: number): ReactNode => {
+    const descendants = uiChildren.get(node.id) || [];
+    const open = expandedUiIds.includes(node.id);
+    return <div key={node.id}>
+      <button className={"designer-ui-row" + (selectedStudioUiId === node.id ? " selected" : "")} style={{ paddingLeft: 7 + depth * 12 }} onClick={() => setSelectedStudioUiId(node.id)}>
+        <span className="designer-ui-chevron" onClick={(event) => { event.stopPropagation(); setExpandedUiIds((current) => open ? current.filter((id) => id !== node.id) : [...current, node.id]); }}>
+          {descendants.length ? open ? <ChevronDown size={12}/> : <ChevronRight size={12}/> : <span className="designer-ui-spacer"/>}
+        </span>
+        {node.className.endsWith("Gui") ? <Monitor size={13}/> : <Layers3 size={13}/>}
+        <span className="designer-ui-name">{node.name}</span>
+        <small>{node.className}</small>
+      </button>
+      {open && descendants.map((child) => renderUiNode(child, depth + 1))}
+    </div>;
+  };
   const update = (patch: Partial<UIElement>) => setItems((all) => all.map((i) => i.id === selectedId ? { ...i, ...patch } : i));
   const add = (type: ElementType) => {
     const id = Math.max(0, ...items.map((i) => i.id)) + 1;
@@ -357,8 +391,17 @@ function DesignerPage() {
     setZoom(Math.max(0.35, Math.min(1.1, (width - 36) / 800)));
   };
   return <div className="page-content"><Heading title="UI Designer" subtitle="Monte sua interface visualmente. Arraste os elementos e ajuste o zoom." action={<><button className="btn secondary small" onClick={() => setPreview(!preview)}><Eye size={14} /> {preview ? "Editar" : "Prévia"}</button><button className="btn primary small" onClick={() => add("Frame")}><Plus size={14} /> Adicionar frame</button></>} />
-    <div className="designer-layout"><aside className="designer-tools"><div className="panel-head">COMPONENTES</div><span className="toolbox-label">CONTAINERS</span><button onClick={() => add("Frame")}><Square size={15} /> Frame <Plus size={13} /></button><span className="toolbox-label">BÁSICOS</span><button onClick={() => add("TextLabel")}><span className="text-glyph">T</span> TextLabel <Plus size={13} /></button><button onClick={() => add("TextButton")}><MousePointer2 size={15} /> TextButton <Plus size={13} /></button><button onClick={() => add("ImageLabel")}><Palette size={15} /> ImageLabel <Plus size={13} /></button><span className="toolbox-label">INTERATIVOS</span><button onClick={() => add("Toggle")}><Radio size={15} /> Toggle <Plus size={13} /></button><button onClick={() => add("Slider")}><SlidersHorizontal size={15} /> Slider <Plus size={13} /></button><div className="toolbox-tip">Escolha um componente para adicionar à área de criação.</div><div className="designer-layers"><div className="panel-head">HIERARQUIA <span>{items.length}</span></div>{items.map((item) => <button key={item.id} className={"designer-layer" + (selectedId === item.id ? " selected" : "")} onClick={() => setSelectedId(item.id)}><Layers3 size={13} /><span>{item.name}</span><small>{item.type}</small></button>)}</div></aside>
-    <section className="design-stage"><div className="stage-toolbar"><span><Monitor size={14} /> ScreenGui <ChevronRight size={13} /> MainFrame</span><div className="zoom-controls"><button className="icon-btn" onClick={() => setZoom((value) => Math.max(0.35, Number((value - 0.1).toFixed(2))))} aria-label="Diminuir zoom">−</button><span>{Math.round(zoom * 100)}%</span><button className="icon-btn" onClick={() => setZoom((value) => Math.min(1.5, Number((value + 0.1).toFixed(2))))} aria-label="Aumentar zoom">+</button><button className="icon-btn fit-button" onClick={fitCanvas}>Ajustar</button></div></div>
+    <div className="designer-layout"><aside className="designer-tools">
+      <div className="designer-ui-list">
+        <div className="panel-head">UI DO STUDIO <span>{uiNodes.length}</span></div>
+        <div className="designer-ui-tree">
+          {uiRoots.map((node) => renderUiNode(node, 0))}
+          {!uiNodes.length && <div className="designer-ui-empty">{connected ? "Nenhuma ScreenGui ou GuiObject encontrada." : "Conecte o Studio para listar as interfaces."}</div>}
+        </div>
+        {selectedStudioUi && <div className="designer-ui-selection"><b>{selectedStudioUi.name}</b><small>{selectedStudioUi.className}</small></div>}
+      </div>
+      <div className="panel-head">COMPONENTES</div><span className="toolbox-label">CONTAINERS</span><button onClick={() => add("Frame")}><Square size={15} /> Frame <Plus size={13} /></button><span className="toolbox-label">BÁSICOS</span><button onClick={() => add("TextLabel")}><span className="text-glyph">T</span> TextLabel <Plus size={13} /></button><button onClick={() => add("TextButton")}><MousePointer2 size={15} /> TextButton <Plus size={13} /></button><button onClick={() => add("ImageLabel")}><Palette size={15} /> ImageLabel <Plus size={13} /></button><span className="toolbox-label">INTERATIVOS</span><button onClick={() => add("Toggle")}><Radio size={15} /> Toggle <Plus size={13} /></button><button onClick={() => add("Slider")}><SlidersHorizontal size={15} /> Slider <Plus size={13} /></button><div className="toolbox-tip">Escolha um componente para adicionar à área de criação.</div><div className="designer-layers"><div className="panel-head">HIERARQUIA <span>{items.length}</span></div>{items.map((item) => <button key={item.id} className={"designer-layer" + (selectedId === item.id ? " selected" : "")} onClick={() => setSelectedId(item.id)}><Layers3 size={13} /><span>{item.name}</span><small>{item.type}</small></button>)}</div></aside>
+    <section className="design-stage"><div className="stage-toolbar"><span><Monitor size={14} /> {selectedStudioUi?.name || "ScreenGui"} <ChevronRight size={13} /> {selectedStudioUi?.className || "MainFrame"}</span><div className="zoom-controls"><button className="icon-btn" onClick={() => setZoom((value) => Math.max(0.35, Number((value - 0.1).toFixed(2))))} aria-label="Diminuir zoom">−</button><span>{Math.round(zoom * 100)}%</span><button className="icon-btn" onClick={() => setZoom((value) => Math.min(1.5, Number((value + 0.1).toFixed(2))))} aria-label="Aumentar zoom">+</button><button className="icon-btn fit-button" onClick={fitCanvas}>Ajustar</button></div></div>
     <div className="canvas-area" ref={canvasAreaRef}><div className="canvas-zoom-shell" style={{ width: 800 * zoom, height: 500 * zoom }}><div className={"design-canvas" + (preview ? " preview" : "")} style={{ transform: `scale(${zoom})` }} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerEnd} onPointerCancel={pointerEnd}>{items.map((item) => <button key={item.id} data-element-id={item.id} type="button" onClick={() => !preview && setSelectedId(item.id)} className="canvas-element" style={{ left: item.x, top: item.y, width: item.width, height: item.height, display: item.visible ? "flex" : "none", color: item.type === "Frame" ? "#a1a1aa" : item.color, background: item.type === "Frame" ? item.color : item.type === "TextButton" ? item.color : "transparent", border: !preview && selectedId === item.id ? "1px solid #aab4c2" : item.type === "Frame" ? "1px solid #343746" : "1px solid transparent", borderRadius: item.type === "TextButton" || item.type === "Toggle" ? 7 : 3, boxShadow: !preview && selectedId === item.id ? "0 0 0 3px #aab4c233" : "none" }}>{item.type === "Frame" ? item.name : item.type === "Toggle" ? <>{item.text}<i className="mini-switch" /></> : item.type === "Slider" ? <>{item.text}<i className="mini-slider" /></> : item.text || item.name}</button>)}</div></div><span className="canvas-dimensions">Área de criação · 800 × 500 · Arraste para mover · Pinça para zoom</span></div><div className="stage-foot"><span><MousePointer2 size={13} /> Toque e arraste</span><span>Zoom por pinça</span><span>{items.length} elementos</span></div></section>
     <aside className="properties-panel"><div className="panel-head">PROPRIEDADES <Settings2 size={14} /></div>{selected ? <div className="properties-content"><div className="selected-object"><div><Box size={17} /></div><span><strong>{selected.name}</strong><small>{selected.type}</small></span></div><label className="field">Nome<input value={selected.name} onChange={(e) => update({ name: e.target.value })} /></label>{selected.type !== "Frame" && <label className="field">Texto<input value={selected.text} onChange={(e) => update({ text: e.target.value })} /></label>}<div className="property-label">TAMANHO</div><div className="field-grid"><label className="field">Largura<input type="number" value={selected.width} onChange={(e) => update({ width: Number(e.target.value) })} /></label><label className="field">Altura<input type="number" value={selected.height} onChange={(e) => update({ height: Number(e.target.value) })} /></label></div><div className="property-label">POSIÇÃO</div><div className="field-grid"><label className="field">X<input type="number" value={selected.x} onChange={(e) => update({ x: Number(e.target.value) })} /></label><label className="field">Y<input type="number" value={selected.y} onChange={(e) => update({ y: Number(e.target.value) })} /></label></div><div className="property-label">APARÊNCIA</div><label className="field">Cor<div className="color-input"><input type="color" value={selected.color} onChange={(e) => update({ color: e.target.value })} /><span>{selected.color}</span></div></label><label className="toggle-line">Visível<input type="checkbox" checked={selected.visible} onChange={(e) => update({ visible: e.target.checked })} /></label><button className="delete-btn" onClick={() => { setItems((all) => all.filter((i) => i.id !== selectedId)); setSelectedId(items.find((i) => i.id !== selectedId)?.id || 0); }}>Excluir elemento</button></div> : <p className="empty-props">Selecione um elemento para editar suas propriedades.</p>}</aside></div>
   </div>;
@@ -423,7 +466,7 @@ function ConnectPage({ session, onSessionChange, connected, messages, onRequestT
           <button className="btn primary" onClick={pair} disabled={connection === "connecting"}>{connection === "connecting" ? "Conectando..." : "Vincular Studio"}</button></div>
         {message && <small className={connection === "error" ? "pairing-error" : "pairing-message"}>{message}</small>}
       </div>
-      {session && <div className="studio-live-actions"><button className="btn secondary small" onClick={onRequestTree} disabled={!connected}>Ler árvore do jogo</button><button className="btn quiet small" onClick={() => void onDisconnect()}>Desconectar</button></div>}
+      {session && <div className="studio-live-actions"><span className="pairing-message">A árvore e as alterações são sincronizadas automaticamente.</span><button className="btn quiet small" onClick={() => void onDisconnect()}>Desconectar</button></div>}
       {messages.length > 0 && <div className="studio-live-log"><b>Atividade recente</b>{messages.slice(-3).reverse().map((entry) => <div key={entry.id}>{String((entry.payload as { type?: string })?.type || "Mensagem recebida")}</div>)}</div>}
       <div className="connection-stats"><div><small>CONEXÃO</small><b className={connected ? "online" : "offline"}>{connected ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
     </section>
@@ -447,7 +490,20 @@ export default function DevHubApp() {
   const [studioMessages, setStudioMessages] = useState<Array<{ id: string; payload: unknown; createdAt: number }>>([]);
   const [studioNodes, setStudioNodes] = useState<StudioNode[]>([]);
   useEffect(() => {
-    if (!studioSession) { setStudioConnected(false); setStudioMessages([]); return; }
+    if (!studioSession) {
+      setStudioConnected(false);
+      setStudioMessages([]);
+      setStudioNodes([]);
+      processedMessagesRef.current.clear();
+      treeSnapshotRef.current = null;
+      treeRequestedSessionRef.current = null;
+      return;
+    }
+    processedMessagesRef.current.clear();
+    treeSnapshotRef.current = null;
+    treeRequestedSessionRef.current = null;
+    setStudioMessages([]);
+    setStudioNodes([]);
     let active = true;
     const poll = async () => {
       try {
@@ -468,16 +524,27 @@ export default function DevHubApp() {
     const timer = window.setInterval(poll, 1800);
     return () => { active = false; window.clearInterval(timer); };
   }, [studioSession]);
+  const processedMessagesRef = useRef(new Set<string>());
+  const treeSnapshotRef = useRef<{ requestId: string; nodes: Map<string, StudioNode> } | null>(null);
+  const treeRequestedSessionRef = useRef<string | null>(null);
+
   useEffect(() => {
     for (const entry of studioMessages) {
+      if (processedMessagesRef.current.has(entry.id)) continue;
+      processedMessagesRef.current.add(entry.id);
       const payload = entry.payload as Record<string, unknown>;
+
       if (payload.type === "tree:chunk" && Array.isArray(payload.nodes)) {
+        const requestId = typeof payload.requestId === "string" ? payload.requestId : "legacy";
+        if (!treeSnapshotRef.current || treeSnapshotRef.current.requestId !== requestId) {
+          treeSnapshotRef.current = { requestId, nodes: new Map<string, StudioNode>() };
+        }
         const incoming = payload.nodes as StudioNode[];
-        setStudioNodes((current) => {
-          const merged = new Map<string, StudioNode>(current.map((node) => [node.id, node] as const));
-          for (const node of incoming) merged.set(node.id, { ...merged.get(node.id), ...node });
-          return [...merged.values()];
-        });
+        for (const node of incoming) treeSnapshotRef.current.nodes.set(node.id, node);
+        if (payload.done === true) {
+          setStudioNodes([...treeSnapshotRef.current.nodes.values()]);
+          treeSnapshotRef.current = null;
+        }
       } else if (payload.type === "instance:added" && payload.node && typeof payload.node === "object") {
         const node = payload.node as StudioNode;
         setStudioNodes((current) => [...current.filter((item) => item.id !== node.id), node]);
@@ -487,7 +554,12 @@ export default function DevHubApp() {
           let changed = true;
           while (changed) {
             changed = false;
-            for (const node of current) if (node.parentId && removed.has(node.parentId) && !removed.has(node.id)) { removed.add(node.id); changed = true; }
+            for (const node of current) {
+              if (node.parentId && removed.has(node.parentId) && !removed.has(node.id)) {
+                removed.add(node.id);
+                changed = true;
+              }
+            }
           }
           return current.filter((node) => !removed.has(node.id));
         });
@@ -498,15 +570,25 @@ export default function DevHubApp() {
       }
     }
   }, [studioMessages]);
+
   const sendStudioCommand = async (payload: unknown) => {
     if (!studioSession) return;
     const response = await fetch("/connect/api", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "send", actor: "web", target: "plugin", sessionId: studioSession.sessionId, token: studioSession.token, payload }), cache: "no-store" });
     if (!response.ok) throw new Error((await response.json()).error || "Falha ao enviar comando.");
   };
   const requestStudioTree = async () => {
+    treeSnapshotRef.current = null;
     setStudioNodes([]);
-    await sendStudioCommand({ type: "tree:get", requestId: crypto.randomUUID(), maxNodes: 100 });
+    await sendStudioCommand({ type: "tree:get", requestId: crypto.randomUUID() });
   };
+
+  useEffect(() => {
+    if (!studioSession || !studioConnected || treeRequestedSessionRef.current === studioSession.sessionId) return;
+    treeRequestedSessionRef.current = studioSession.sessionId;
+    void sendStudioCommand({ type: "tree:get", requestId: crypto.randomUUID() }).catch(() => {
+      treeRequestedSessionRef.current = null;
+    });
+  }, [studioConnected, studioSession]);
   const setStudioProperty = async (objectId: string, property: string, value: unknown) => {
     await sendStudioCommand({ type: "property:set", requestId: crypto.randomUUID(), objectId, property, value });
   };
@@ -528,6 +610,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : page === "AI Assistant" ? <AIAssistant /> : <SettingsPage />;
-  return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><button className="workspace-switch"><div className="workspace-avatar">F</div><span><b>Meu ambiente</b><small>Ambiente pessoal</small></span><ChevronDown size={15} /></button><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status"><Pill tone="amber">● Studio offline</Pill><small>Ambiente de demonstração</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button><div className="profile"><div>F</div><span><b>Felpz</b><small>Desenvolvedor</small></span><MoreHorizontal size={17} /></div></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button><div className="top-avatar">F</div></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
+  const content = page === "Overview" ? <Overview go={setPage} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage studioNodes={studioNodes} connected={studioConnected} /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : page === "AI Assistant" ? <AIAssistant /> : <SettingsPage />;
+  return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status">{studioConnected ? <Pill tone="green">● Studio conectado</Pill> : <Pill tone="amber">● Studio desconectado</Pill>}<small>Conexão Roblox Studio</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
