@@ -17,7 +17,7 @@ type Props = {
   connected: boolean;
   onRefresh: () => void;
   onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>;
-  onCreate: (parentId: string, className: string) => Promise<void>;
+  onCreate: (parentId: string, className: string, name: string) => Promise<void>;
   onDelete: (objectId: string) => Promise<void>;
 };
 
@@ -80,7 +80,8 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
       || nodes.find((node) => node.name === "Workspace");
     if (!parent) return;
     setCreateMenuOpen(false);
-    await onCreate(parent.id, className);
+    const name = className === "Folder" ? "NovaPasta" : "Novo" + className;
+    await onCreate(parent.id, className, name);
   };
   const setValue = (key: string, raw: string) => {
     const original = selected?.properties?.[key];
