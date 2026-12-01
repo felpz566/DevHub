@@ -431,7 +431,7 @@ function ComponentsPage() {
   </div></div>;
 }
 
-function ExplorerPage({ nodes, connected, onRefresh, onSetProperty, onCreate, onDelete }: { nodes: StudioNode[]; connected: boolean; onRefresh: () => Promise<void>; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>; onCreate: (parentId: string, className: string) => Promise<void>; onDelete: (objectId: string) => Promise<void> }) {
+function ExplorerPage({ nodes, connected, onRefresh, onSetProperty, onCreate, onDelete }: { nodes: StudioNode[]; connected: boolean; onRefresh: () => Promise<void>; onSetProperty: (objectId: string, property: string, value: unknown) => Promise<void>; onCreate: (parentId: string, className: string, name: string) => Promise<void>; onDelete: (objectId: string) => Promise<void> }) {
   return <StudioExplorer nodes={nodes} connected={connected} onRefresh={() => void onRefresh()} onSetProperty={onSetProperty} onCreate={onCreate} onDelete={onDelete} />;
 }
 
@@ -592,8 +592,8 @@ export default function DevHubApp() {
   const setStudioProperty = async (objectId: string, property: string, value: unknown) => {
     await sendStudioCommand({ type: "property:set", requestId: crypto.randomUUID(), objectId, property, value });
   };
-  const createStudioInstance = async (parentId: string, className: string) => {
-    await sendStudioCommand({ type: "instance:create", requestId: crypto.randomUUID(), parentId, className, name: className });
+  const createStudioInstance = async (parentId: string, className: string, name: string) => {
+    await sendStudioCommand({ type: "instance:create", requestId: crypto.randomUUID(), parentId, className, name });
   };
   const deleteStudioInstance = async (objectId: string) => {
     if (window.confirm("Excluir este objeto da Place? Esta ação não pode ser desfeita.")) await sendStudioCommand({ type: "instance:delete", requestId: crypto.randomUUID(), objectId });
