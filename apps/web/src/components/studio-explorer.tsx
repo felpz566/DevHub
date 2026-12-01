@@ -41,6 +41,7 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
   const [expanded, setExpanded] = useState<string[]>([]);
   const [query, setQuery] = useState("");
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node] as const)), [nodes]);
   const children = useMemo(() => {
     const map = new Map<string | null, StudioNode[]>();
@@ -67,6 +68,20 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
     </div>;
   };
   const propertyRows = selected ? Object.entries(selected.properties || {}).filter(([key]) => editable.includes(key)) : [];
+  const createFromExplorer = async (className: string) => {
+    const preferredService = className === "Script" ? "ServerScriptService"
+      : className === "LocalScript" ? "StarterPlayerScripts"
+      : className === "ModuleScript" || ["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(className) ? "ReplicatedStorage" : "Workspace";
+    const selectedParent = selected && !["Script", "LocalScript", "ModuleScript", "RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(selected.className)
+      ? selected
+      : undefined;
+    const parent = selectedParent || nodes.find((node) => node.name === preferredService)
+      || (className === "LocalScript" ? nodes.find((node) => node.name === "StarterPlayer") : undefined)
+      || nodes.find((node) => node.name === "Workspace");
+    if (!parent) return;
+    setCreateMenuOpen(false);
+    await onCreate(parent.id, className);
+  };
   const setValue = (key: string, raw: string) => {
     const original = selected?.properties?.[key];
     let value: unknown = raw;
@@ -81,9 +96,15 @@ export default function StudioExplorer({ nodes, connected, onRefresh, onSetPrope
     setDrafts((old) => ({ ...old, [key]: raw }));
   };
   return <div className="page-content">
-    <div className="page-heading"><div><div className="kicker">ROBLOX STUDIO</div><h1>Explorer</h1><p>Árvore real da Place conectada e propriedades sincronizadas.</p></div><div className="row-actions"><button className="btn secondary small" onClick={() => { const parent = selected && ["Workspace", "Folder", "Model"].includes(selected.className) ? selected : nodes.find((node) => node.className === "Workspace"); if (parent) void onCreate(parent.id, "Part"); }} disabled={!connected}><Plus size={14}/> Criar Part</button><button className="btn secondary small" onClick={onRefresh} disabled={!connected}><RefreshCw size={14}/> Atualizar</button></div></div>
+    <div className="page-heading"><div><div className="kicker">ROBLOX STUDIO</div><h1>Explorer</h1><p>Árvore real da Place conectada e propriedades sincronizadas.</p></div><div className="row-actions"><button className="btn secondary small" onClick={onRefresh} disabled={!connected}><RefreshCw size={14}/> Atualizar árvore</button></div></div>
     <div className="explorer-layout">
-      <section className="explorer-tree"><div className="panel-head">EXPLORER <span>{nodes.length} objetos</span></div><label className="search-box"><Search size={14}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar objeto..."/></label>
+      <section className="explorer-tree">
+        <div className="panel-head explorer-panel-head">EXPLORER <span>{nodes.length} objetos</span><div className="explorer-toolbar">
+          <button className="icon-btn" onClick={() => setCreateMenuOpen((open) => !open)} disabled={!connected} title="Criar objeto"><Plus size={14}/></button>
+          <button className="icon-btn" onClick={onRefresh} disabled={!connected} title="Atualizar árvore"><RefreshCw size={13}/></button>
+        </div></div>
+        {createMenuOpen && <div className="explorer-create-menu">{["Script", "LocalScript", "ModuleScript", "Folder", "RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction", "Part", "Model", "SpawnLocation"].map((className) => <button key={className} onClick={() => void createFromExplorer(className)}>{className}<Plus size={12}/></button>)}</div>}
+        <label className="search-box"><Search size={14}/><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar objeto..."/></label>
         <div className="tree-root"><Box size={15}/> Game</div>
         {(children.get(null) || []).map((node) => renderNode(node, 0))}
         {!nodes.length && <div className="info-note">{connected ? "Aguardando a árvore do Studio..." : "Conecte o Roblox Studio para carregar o Explorer real."}</div>}
@@ -111,6 +132,7 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
   const [newClass, setNewClass] = useState("Script");
   const [newName, setNewName] = useState("NovoScript");
   const [creating, setCreating] = useState(false);
+  const [createMenuOpen, setCreateMenuOpen] = useState(false);
   const byId = useMemo(() => new Map<string, StudioNode>(nodes.map((node) => [node.id, node])), [nodes]);
   const children = useMemo(() => {
     const map = new Map<string | null, StudioNode[]>();
@@ -142,12 +164,10 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
     </div>;
   };
   const properties = selected ? Object.entries(selected.properties || {}).filter(([key]) => editable.includes(key)) : [];
-  const createObject = async () => {
+  const createObject = async (requestedClass?: string) => {
     if (!connected || creating) return;
-    const parsed = newName.trim().match(/^(.*)\.(module|server|client)$/i);
-    const suffixType = parsed?.[2]?.toLowerCase();
-    const className = suffixType === "module" ? "ModuleScript" : suffixType === "client" ? "LocalScript" : suffixType === "server" ? "Script" : newClass;
-    const objectName = (parsed?.[1] || newName).trim() || className;
+    const className = requestedClass || newClass;
+    const objectName = className === "Folder" ? "NovaPasta" : "Novo" + className;
     const preferredService = className === "Script" ? "ServerScriptService"
       : className === "LocalScript" ? "StarterPlayerScripts"
       : className === "ModuleScript" || ["RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction"].includes(className) ? "ReplicatedStorage" : "Workspace";
@@ -168,23 +188,11 @@ export function CodeExplorerPanel({ nodes, connected, onRefresh, onSetProperty, 
     }
   };
   return <div className="code-studio-explorer">
-    <div className="panel-head">EXPLORER <button className="icon-btn" onClick={onRefresh} disabled={!connected} title="Atualizar árvore"><RefreshCw size={13}/></button></div>
-    <div className="code-create-tools">
-      <select aria-label="Tipo de objeto" value={newClass} onChange={(event) => { setNewClass(event.target.value); setNewName(event.target.value === "Folder" ? "NovaPasta" : "Novo" + event.target.value); }} disabled={!connected}>
-        <option value="Script">Script</option>
-        <option value="LocalScript">LocalScript</option>
-        <option value="ModuleScript">ModuleScript</option>
-        <option value="Folder">Folder</option>
-        <option value="RemoteEvent">RemoteEvent</option>
-        <option value="RemoteFunction">RemoteFunction</option>
-        <option value="UnreliableRemoteEvent">UnreliableRemoteEvent</option>
-        <option value="BindableEvent">BindableEvent</option>
-        <option value="BindableFunction">BindableFunction</option>
-      </select>
-      <input aria-label="Nome do novo objeto" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="Nome (ex.: MinhaLib.module)" disabled={!connected}/>
-      <button className="btn secondary small" onClick={() => void createObject()} disabled={!connected || creating || !nodes.length}><Plus size={13}/>{creating ? "Criando..." : "Criar"}</button>
-    </div>
-    <small className="code-create-hint">{selected ? "Novo objeto dentro de: " + selected.name : "Destino padrão: " + preferredServiceLabel(newClass)} · .module = ModuleScript · .server = Script · .client = LocalScript</small>
+    <div className="panel-head explorer-panel-head">EXPLORER <div className="explorer-toolbar">
+      <button className="icon-btn" onClick={() => setCreateMenuOpen((open) => !open)} disabled={!connected} title="Novo objeto"><Plus size={14}/></button>
+      <button className="icon-btn" onClick={onRefresh} disabled={!connected} title="Atualizar árvore"><RefreshCw size={13}/></button>
+    </div></div>
+    {createMenuOpen && <div className="explorer-create-menu">{["Script", "LocalScript", "ModuleScript", "Folder", "RemoteEvent", "RemoteFunction", "UnreliableRemoteEvent", "BindableEvent", "BindableFunction", "Part", "Model", "SpawnLocation"].map((className) => <button key={className} disabled={!connected || creating || !nodes.length} onClick={() => { setCreateMenuOpen(false); void createObject(className); }}>{className}<Plus size={12}/></button>)}</div>}
     <div className="code-tree-root">Game · {nodes.length} objetos</div>
     <div className="code-tree-list">{(children.get(null) || []).map((node) => render(node, 0))}</div>
     {!nodes.length && <small className="code-tree-empty">{connected ? "Carregando Place..." : "Conecte o Studio para carregar o Explorer."}</small>}
