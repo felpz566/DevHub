@@ -435,7 +435,7 @@ function ExplorerPage({ nodes, connected, onRefresh, onSetProperty, onCreate, on
   return <StudioExplorer nodes={nodes} connected={connected} onRefresh={() => void onRefresh()} onSetProperty={onSetProperty} onCreate={onCreate} onDelete={onDelete} />;
 }
 
-function ConnectPage({ session, onSessionChange, connected, messages, onRequestTree, onDisconnect }: { session: { sessionId: string; token: string } | null; onSessionChange: (value: { sessionId: string; token: string } | null) => void; connected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; onRequestTree: () => Promise<void>; onDisconnect: () => Promise<void> }) {
+function ConnectPage({ session, onSessionChange, connected, messages, treeStatus, onRequestTree, onDisconnect }: { session: { sessionId: string; token: string } | null; onSessionChange: (value: { sessionId: string; token: string } | null) => void; connected: boolean; messages: Array<{ id: string; payload: unknown; createdAt: number }>; treeStatus: { phase: "idle" | "receiving" | "ready" | "empty"; chunks: number; count: number }; onRequestTree: () => Promise<void>; onDisconnect: () => Promise<void> }) {
   const [pairingCode, setPairingCode] = useState("");
   const [connection, setConnection] = useState<"idle" | "connecting" | "connected" | "error">("idle");
   const [message, setMessage] = useState("");
@@ -468,7 +468,7 @@ function ConnectPage({ session, onSessionChange, connected, messages, onRequestT
       </div>
       {session && <div className="studio-live-actions"><span className="pairing-message">A árvore e as alterações são sincronizadas automaticamente.</span><button className="btn quiet small" onClick={() => void onDisconnect()}>Desconectar</button></div>}
       {messages.length > 0 && <div className="studio-live-log"><b>Atividade recente</b>{messages.slice(-3).reverse().map((entry) => <div key={entry.id}>{String((entry.payload as { type?: string })?.type || "Mensagem recebida")}</div>)}</div>}
-      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connected ? "online" : "offline"}>{connected ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div></div>
+      <div className="connection-stats"><div><small>CONEXÃO</small><b className={connected ? "online" : "offline"}>{connected ? "Ativa" : "Aguardando"}</b></div><div><small>API</small><b>/connect/api</b></div><div><small>SESSÃO</small><b>{session ? session.sessionId.slice(0, 8) : "Nenhuma"}</b></div><div><small>SEGURANÇA</small><b>Token privado</b></div><div><small>ÁRVORE DO JOGO</small><b className={treeStatus.phase === "ready" ? "online" : treeStatus.phase === "receiving" ? "tree-receiving" : "offline"}>{treeStatus.phase === "ready" ? `Validada · ${treeStatus.count} objetos` : treeStatus.phase === "empty" ? "Recebida · vazia" : treeStatus.phase === "receiving" ? `Recebendo · ${treeStatus.chunks} blocos` : "Aguardando dados"}</b></div></div>
     </section>
     <div className="section-heading"><div><h3>Como conectar</h3><p>Siga estas etapas no Roblox Studio.</p></div></div>
     <div className="steps-grid">{[{n:"01",icon:Download,title:"Instale o plugin",desc:"Instale o plugin DevHub no Roblox Studio."},{n:"02",icon:Monitor,title:"Abra sua experiência",desc:"Abra o projeto em que deseja trabalhar e inicie o plugin."},{n:"03",icon:Radio,title:"Informe o código",desc:"Digite aqui o código de 6 dígitos mostrado pelo plugin."}].map((step) => <div className="step-card" key={step.n}><span>{step.n}</span><div><step.icon size={18} /></div><h4>{step.title}</h4><p>{step.desc}</p></div>)}</div>
@@ -489,11 +489,13 @@ export default function DevHubApp() {
   const [studioConnected, setStudioConnected] = useState(false);
   const [studioMessages, setStudioMessages] = useState<Array<{ id: string; payload: unknown; createdAt: number }>>([]);
   const [studioNodes, setStudioNodes] = useState<StudioNode[]>([]);
+  const [treeStatus, setTreeStatus] = useState<{ phase: "idle" | "receiving" | "ready" | "empty"; chunks: number; count: number }>({ phase: "idle", chunks: 0, count: 0 });
   useEffect(() => {
     if (!studioSession) {
       setStudioConnected(false);
       setStudioMessages([]);
       setStudioNodes([]);
+      setTreeStatus({ phase: "idle", chunks: 0, count: 0 });
       processedMessagesRef.current.clear();
       treeSnapshotRef.current = null;
       treeRequestedSessionRef.current = null;
@@ -504,6 +506,7 @@ export default function DevHubApp() {
     treeRequestedSessionRef.current = null;
     setStudioMessages([]);
     setStudioNodes([]);
+    setTreeStatus({ phase: "idle", chunks: 0, count: 0 });
     let active = true;
     const poll = async () => {
       try {
@@ -541,8 +544,13 @@ export default function DevHubApp() {
         }
         const incoming = payload.nodes as StudioNode[];
         for (const node of incoming) treeSnapshotRef.current.nodes.set(node.id, node);
+        const receivedCount = treeSnapshotRef.current.nodes.size;
+        const chunkCount = Number(payload.chunkIndex) || 1;
+        setTreeStatus({ phase: "receiving", chunks: chunkCount, count: receivedCount });
         if (payload.done === true) {
-          setStudioNodes([...treeSnapshotRef.current.nodes.values()]);
+          const validatedNodes = [...treeSnapshotRef.current.nodes.values()];
+          setStudioNodes(validatedNodes);
+          setTreeStatus({ phase: validatedNodes.length > 0 ? "ready" : "empty", chunks: chunkCount, count: validatedNodes.length });
           treeSnapshotRef.current = null;
         }
       } else if (payload.type === "instance:added" && payload.node && typeof payload.node === "object") {
@@ -610,6 +618,6 @@ export default function DevHubApp() {
   };
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const content = page === "Overview" ? <Overview go={setPage} studioConnected={studioConnected} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage studioNodes={studioNodes} connected={studioConnected} /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : page === "AI Assistant" ? <AIAssistant /> : <SettingsPage />;
+  const content = page === "Overview" ? <Overview go={setPage} studioConnected={studioConnected} /> : page === "Code Editor" ? <CodePage studioConnected={studioConnected} messages={studioMessages} sendCommand={sendStudioCommand} studioNodes={studioNodes} onSetProperty={setStudioProperty} onRefreshTree={requestStudioTree} /> : page === "UI Designer" ? <DesignerPage studioNodes={studioNodes} connected={studioConnected} /> : page === "UI Animator" ? <AnimatorPage /> : page === "Components" ? <ComponentsPage /> : page === "Project Explorer" ? <ExplorerPage nodes={studioNodes} connected={studioConnected} onRefresh={requestStudioTree} onSetProperty={setStudioProperty} onCreate={createStudioInstance} onDelete={deleteStudioInstance} /> : page === "Connect" ? <ConnectPage session={studioSession} onSessionChange={setStudioSession} connected={studioConnected} messages={studioMessages} treeStatus={treeStatus} onRequestTree={requestStudioTree} onDisconnect={disconnectStudio} /> : page === "AI Assistant" ? <AIAssistant /> : <SettingsPage />;
   return <div className="app-shell">{mobileOpen && <button className="mobile-backdrop" onClick={() => setMobileOpen(false)} aria-label="Close menu" />}<aside className={"sidebar" + (mobileOpen ? " mobile-open" : "")}><div className="brand"><span>Dev<span>Hub</span></span><button className="mobile-close icon-btn" onClick={() => setMobileOpen(false)}><X size={17} /></button></div><nav>{groups.map((group) => <div className="nav-group" key={group.title}><div className="nav-label">{group.title}</div>{group.items.map((item) => <button key={item.label} className={"nav-item" + (page === item.label ? " active" : "")} onClick={() => { setPage(item.label); setMobileOpen(false); }}><item.icon size={17} /><span>{pageLabels[item.label]}</span>{item.label === "Connect" && <i className="nav-dot" />}</button>)}</div>)}</nav><div className="sidebar-bottom"><div className="sidebar-status">{studioConnected ? <Pill tone="green">● Studio conectado</Pill> : <Pill tone="amber">● Studio desconectado</Pill>}<small>Conexão Roblox Studio</small></div><button className={"nav-item" + (page === "Settings" ? " active" : "")} onClick={() => setPage("Settings")}><Settings2 size={17} /> Settings</button></div></aside><main className="main-area"><header className="topbar"><div className="topbar-left"><button className="mobile-menu icon-btn" onClick={() => setMobileOpen(true)}><Menu size={19} /></button><span>Ambiente</span><ChevronRight size={13} /><b>{pageLabels[page]}</b></div><div className="topbar-right"><label className="search-box"><Search size={15} /><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar ferramentas..." /><kbd>⌘ K</kbd></label><button className="icon-btn" title="Ajuda"><CircleHelp size={17} /></button></div></header><div className="main-scroll"><div className="content-container">{page === "Overview" && <div className="global-heading"><div className="kicker">DEVHUB / VISÃO GERAL</div><h1>Visão geral</h1><p>{descriptions.Overview}</p></div>}{content}</div></div></main></div>;
 }
